@@ -50,6 +50,17 @@ ovat yläpalkissa aina näkyvissä.
   *⧉ Kelluva* irrottaa sivupaneelin (Kartan muokkaus- ja Alueet-välilehdillä) siirrettäväksi ikkunaksi editorin päälle
   (vedä otsikosta, kulmasta muutat kokoa). Merikartalla *Lisää selitteeseen*
   näyttää oletuspalat, joita kartan legendassa ei vielä ole.
+- **Uusi pala** (Kartan muokkaus -välilehti, selitteen alla): tile (esimerkiksi `MARSH` tai
+  `FLOOR with KEY`), merkki ja piirtotapa: merikartalla laji, luolassa ja laivassa laji,
+  kuvio ja symboli. Pala tulee legendiin, ja jos piirtotapa eroaa siitä, minkä Kartografi
+  valitsisi muuten, paperityyliin tulee rivi (`- PEAT marsh`). *Valittu pala* avaa
+  siveltimen palan muokattavaksi; merkin vaihto vaihtaa sen myös piirroksessa.
+- **Piirtotapa datasta:** palan laji haetaan paperityylin riveistä: ensin kartaston tai
+  pelin tyyli, sitten Kartografin sisäänrakennettu tyyli (`src/style-default.js`), ja vasta
+  lopuksi nimen osista. Nimiavaruus ohitetaan (`STD.FOREST.conifer` on havumetsä).
+- **Biomien lajit:** suo (`MARSH`), kaislikko (`REEDS`), lumi (`SNOW`), jää (`ICE`),
+  tunturi (`FELL`), kivikko (`STONES`), laava (`LAVA`) ja tuhka (`ASH`, `BASALT`,
+  `OBSIDIAN`) piirtyvät merikartalle ja selitteeseen.
 - **Uudet merikartan palat:** rantakallio `C` (`CLIFF`), hiekkaranta `s`
   (`SAND`), rakennukset `h` (`GRASS with HOUSE`), linnan rauniot `R`
   (`GRASS with CASTLE_RUINS`) sekä koristeet luurankoluola `S`
@@ -396,6 +407,7 @@ Kartografin kansion se löytää valitsimella `--app`, ympäristömuuttujalla
 index.html          käyttöliittymä
 manifest.json, sw.js, icons/   asennettava sovellus (PWA)
 css/app.css
+src/style-default.js  sisäänrakennettu paperityyli: palojen lajit ja symbolit
 src/rlml.js         RLML-tiedoston luku ja kirjoitus
 src/font.js         päätteellinen kursiivi viivafontti
 src/areas.js        alueet: yhdisteet, hierarkia, tarkistukset

@@ -9,17 +9,16 @@
 (function () {
   'use strict';
   const KG = globalThis.KG = globalThis.KG || {};
-  const D = s => { const t = s.split(/\s+/); return { kind: t[0], opts: t.slice(1) }; };
-  const DEFAULTS = {
-    WALL: 'solid rough', 'WALL.moss': 'solid rough pattern moss', 'WALL.ornament': 'solid straight pattern runes', 'WALL.torch': 'solid rough symbol torch', ROCK: 'solid rough',
-    FLOOR: 'floor', DOOR: 'door', 'DOOR.locked': 'door locked', 'STAIR.down': 'stairs down', 'STAIR.up': 'stairs up', CAVE_MOUTH: 'exit',
-    SEA: 'void', WATER: 'void', VOID: 'void',
-    RAIL: 'solid straight thin', HULL: 'solid straight', 'HULL.window': 'solid straight symbol window', 'HULL.port': 'solid straight symbol port', 'HULL.lantern': 'solid straight symbol lantern',
-    DECK: 'floor pattern planks', CABIN: 'floor pattern boards', CRATE: 'floor symbol crate', HELM: 'floor symbol helm',
-    GANGPLANK: 'floor pattern gangplank', 'GANGPLANK.end': 'exit', HATCH: 'stairs down symbol hatch', LADDER: 'stairs up symbol ladder',
-  };
-  // entiteetit (with …) piirretään symboleina lattialle
-  const ENTITY = { MAST: 'mast', BARREL: 'barrel', CANNON: 'cannon', GEM: 'gem', GOLD: 'gold', KEY: 'key', GOBLET: 'goblet', CHEST: 'chest', AMULET: 'amulet', ORNAMENT: 'himmeli', PILLAR: 'pillar', MAP_TABLE: 'table', ANCHOR: 'anchor', CREW: 'crew', SAIL: null, TREASURE: 'chest', HELM: 'helm', CRATE: 'crate' };
+  // oletukset ovat sisäänrakennetun paperityylin luolan ja laivan rivejä (style-default.js);
+  // pelin tyylin rivit voittavat ne (dataformaatit 9.6)
+  const rlmlMod = () => KG.rlml || require('./rlml.js');
+  const styleDefault = () => KG.styleDefault || require('./style-default.js');
+  let defRows = null;
+  const defaults = () => defRows || (defRows = rlmlMod().parseStyle(styleDefault().DUNGEON).glyphs);
+  // entiteetit (with …) piirretään symboleina lattialle: juurinimen symboli oletusriveistä,
+  // ja rivi ilman symbolia (SAIL) ei piirrä mitään
+  const ENTITY = {};
+  for (const r of defaults()) { if (r.tile.includes('.')) continue; const i = r.opts.indexOf('symbol'); if (i >= 0) ENTITY[r.tile] = r.opts[i + 1]; else if (!r.kind && !r.opts.length) ENTITY[r.tile] = null; }
   const NAMES = {
     void: 'meri', solid: 'seinä', floor: 'lattia', door: 'ovi', 'door.locked': 'lukittu ovi', 'stairs.down': 'portaat alas', 'stairs.up': 'portaat ylös', exit: 'poistuminen',
     torch: 'soihtu', window: 'ikkuna', port: 'tykkiluukku', lantern: 'lyhty', crate: 'laatikko', helm: 'ruori', hatch: 'luukku', ladder: 'tikkaat',
@@ -32,15 +31,16 @@
     return o;
   }
   function lookup(name, rules) {
-    for (const r of rules || []) if (r.tile === name) return { kind: r.kind, opts: r.opts || [] };
-    if (DEFAULTS[name]) return D(DEFAULTS[name]);
-    const root = name.split('.')[0]; if (root !== name) { for (const r of rules || []) if (r.tile === root) return { kind: r.kind, opts: r.opts || [] }; if (DEFAULTS[root]) return D(DEFAULTS[root]); }
+    const find = (rows, n) => { const r = (rows || []).find(g => g.tile === n); return r ? { kind: r.kind, opts: (r.opts || []).slice() } : null; };
+    const exact = find(rules, name) || find(defaults(), name); if (exact) return exact;
+    const root = name.split('.')[0]; if (root !== name) return find(rules, root) || find(defaults(), root);
     return null;
   }
   // palan luokka, valinnat ja symbolit
   function classify(spec, rules) {
     const p = parseSpec(spec); let c = lookup(p.base, rules);
-    if (!c) { const b = p.base.toUpperCase(); c = /WALL|HULL|ROCK|STONE|CLIFF/.test(b) ? { kind: 'solid', opts: ['rough'] } : /SEA|WATER|VOID|SKY/.test(b) ? { kind: 'void', opts: [] } : { kind: 'floor', opts: ['unknown'] }; }
+    // rivi ilman lajia (entiteetin symboli, dataformaatit 9.6) antaa vain määreet, ja laji arvataan nimestä
+    if (!c || !c.kind) { const b = p.base.toUpperCase(), g = /WALL|HULL|ROCK|STONE|CLIFF/.test(b) ? { kind: 'solid', opts: ['rough'] } : /SEA|WATER|VOID|SKY/.test(b) ? { kind: 'void', opts: [] } : { kind: 'floor', opts: ['unknown'] }; c = c ? { kind: g.kind, opts: c.opts.concat(g.opts) } : g; }
     const opts = c.opts.slice(), syms = [];
     const oi = opts.indexOf('symbol'); if (oi >= 0 && opts[oi + 1]) syms.push(opts[oi + 1]);
     for (const w of p.with) { const r = lookup(w, rules); if (r && r.opts.includes('symbol')) { syms.push(r.opts[r.opts.indexOf('symbol') + 1]); continue; }
@@ -58,7 +58,7 @@
     return NAMES[c.kind] || c.kind;
   }
   function classMap(doc) { const m = {}; for (const e of doc.legend) m[e.ch] = classify(e.spec, doc.tileRules); return m; }
-  const api = { DEFAULTS, ENTITY, NAMES, parseSpec, classify, classMap, nameOf };
+  const api = { defaults, ENTITY, NAMES, parseSpec, classify, classMap, nameOf };
   KG.tiles = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

@@ -31,6 +31,17 @@
       <div class="brushbox" id="brushBox" title="Valittu pala ja siveltimen koko"><span class="ch" id="brushCh"></span><span id="brushName" class="bname"></span><span class="bopen only-mobile" aria-hidden="true">▾</span>
         <label>Koko <select id="brush"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option></select></label></div>
       <div id="palList"><div id="palette"></div><div id="palAdd"></div></div>
+      <details id="pieceBox" class="piecebox">
+        <summary>Uusi pala…</summary>
+        <p class="hint" id="pcHint">Pala on legendin rivi: tile (ja <code>with</code>-kohteet) ja sen piirtotapa paperikartalla.</p>
+        <label>Tile <input id="pcSpec" type="text" placeholder="MARSH tai FLOOR with KEY" size="18"></label>
+        <label>Merkki <input id="pcCh" type="text" maxlength="2" size="2"></label>
+        <label>Laji <select id="pcKind"></select></label>
+        <span id="pcDungeon"><label>Kuvio <select id="pcPattern"><option value="">ei</option><option>planks</option><option>boards</option><option>gangplank</option><option>moss</option><option>runes</option></select></label>
+          <label>Symboli <select id="pcSymbol"><option value="">ei</option></select></label></span>
+        <label><input id="pcDecor" type="checkbox"> koriste (ei selitteeseen)</label>
+        <div class="row"><button id="pcSave">Lisää</button><button id="pcLoad" title="Avaa valitun palan tiedot muokattaviksi">Valittu pala</button><button id="pcNew" title="Tyhjennä uutta palaa varten">Uusi</button></div>
+      </details>
     </div>
 
     <div class="panel" data-for="areas">
@@ -243,6 +254,7 @@
 </main>
 
 <div id="printFrameHost" hidden></div>
+<script src="src/style-default.js"></script>
 <script src="src/rlml.js"></script>
 <script src="src/font.js"></script>
 <script src="src/tiles.js"></script>

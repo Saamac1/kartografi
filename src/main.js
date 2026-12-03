@@ -129,6 +129,35 @@
       l.querySelector('input').onchange = ev => { doc.atDecor = (doc.atDecor || []).filter(r => r !== root); if (!ev.target.checked) doc.atDecor.push(root); touched(); };
       el.appendChild(l); }
   }
+  // ---- uusi tai muokattu pala (vaihe 5): legendin rivi ja tarvittaessa paperityylin rivi
+  let pieceEdit = null;
+  const SYMBOLS = ['torch', 'window', 'port', 'lantern', 'crate', 'helm', 'hatch', 'ladder', 'mast', 'barrel', 'cannon', 'gem', 'gold', 'key', 'goblet', 'chest', 'amulet', 'himmeli', 'pillar', 'table', 'anchor', 'crew'];
+  function pieceForm(p) {
+    const sea = !doc.style || doc.style === 'sea', kinds = sea ? KG.rlml.SEA_KINDS : KG.rlml.DUNGEON_KINDS;
+    $('pcKind').innerHTML = kinds.map(k => `<option value="${k}">${(sea ? KG.rlml.TYPE_NAMES[k] : KG.tiles.NAMES[k]) || k}</option>`).join('');
+    if ($('pcSymbol').options.length < 2) $('pcSymbol').innerHTML += SYMBOLS.map(x => `<option value="${x}">${KG.tiles.NAMES[x] || x}</option>`).join('');
+    $('pcDungeon').hidden = sea;
+    const after = (o, k) => { const i = o.indexOf(k); return i >= 0 ? o[i + 1] : ''; };
+    $('pcSpec').value = p ? p.spec : ''; $('pcCh').value = p ? p.ch : KG.rlml.freeCharFor(doc, '') || '';
+    $('pcKind').value = p ? p.kind : (sea ? 'grass' : 'floor'); $('pcDecor').checked = !!(p && p.decor);
+    $('pcPattern').value = p ? after(p.opts, 'pattern') : ''; $('pcSymbol').value = p ? after(p.opts, 'symbol') : '';
+    $('pcSave').textContent = p ? 'Tallenna pala' : 'Lisää';
+    $('pcHint').innerHTML = (p ? `Muokataan palaa <b>${p.ch}</b>. Merkin vaihto vaihtaa sen myös piirroksessa.` : 'Pala on legendin rivi: tile (ja <code>with</code>-kohteet) ja sen piirtotapa paperikartalla.') +
+      (inProject() ? ' <b>Projektitilassa vain legendin rivi tallentuu projektiin; piirtotavan rivi jää paperityyliin selaimessa.</b>' : '');
+  }
+  $('pieceBox').addEventListener('toggle', () => { if ($('pieceBox').open) { pieceEdit = null; pieceForm(null); } });
+  $('pcNew').onclick = () => { pieceEdit = null; pieceForm(null); };
+  $('pcLoad').onclick = () => { const p = KG.rlml.pieceOf(doc, ed.brush); if (!p) { status('Valitse pala selitteestä ensin'); return; } pieceEdit = p.ch; pieceForm(p); };
+  $('pcSave').onclick = () => {
+    const sea = !doc.style || doc.style === 'sea', opts = [];
+    if (!sea) { if ($('pcPattern').value) opts.push('pattern', $('pcPattern').value); if ($('pcSymbol').value) opts.push('symbol', $('pcSymbol').value); }
+    try {
+      const e = KG.rlml.setPiece(doc, { ch: $('pcCh').value, spec: $('pcSpec').value, kind: $('pcKind').value, opts, decor: $('pcDecor').checked }, pieceEdit);
+      const what = pieceEdit == null ? 'Lisätty' : 'Muutettu'; pieceEdit = e.ch;
+      buildPalette(); buildLegendPick(); refreshModel(); touched(); setBrush(e.ch); pieceForm(KG.rlml.pieceOf(doc, e.ch));
+      status(`${what} pala ${e.ch} ${e.spec} (${e.name})`);
+    } catch (err) { status(err.message); }
+  };
   function setBrush(ch) { ed.brush = ch; document.querySelectorAll('.pal').forEach(b => b.classList.toggle('on', b.dataset.ch === ch)); showTool(); ed.draw(); }
   $('brush').onchange = e => { ed.brushSize = +e.target.value; };
   ed.brush = '.';

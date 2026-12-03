@@ -100,7 +100,7 @@
     // selitteeseen vain kartalla esiintyvät, ei-koristeelliset palat (legendan 'decor' jää pois)
     const decorCh = new Set(doc.legend.filter(e => e.decor).map(e => e.ch)), present = new Set();
     for (let j = 0; j < H; j++) { const r = doc.grid[j] || ''; for (let i = 0; i < W; i++) if (!decorCh.has(r[i])) present.add(T[j][i]); }
-    const legendItems = ['conifer', 'deciduous', 'shrubs', 'palm', 'mountain', 'hill', 'river', 'beach', 'cliff', 'building', 'ruins', 'volcano', 'skullcave', 'treasure', 'kraken'].filter(t => present.has(t));
+    const legendItems = ['conifer', 'deciduous', 'shrubs', 'palm', 'mountain', 'hill', 'fell', 'river', 'beach', 'cliff', 'marsh', 'reeds', 'snow', 'ice', 'stones', 'lava', 'ash', 'building', 'ruins', 'volcano', 'skullcave', 'treasure', 'kraken'].filter(t => present.has(t));
     legendItems.push('shallow', 'deep');
     const LGrows = Math.ceil(legendItems.length / 2);
     const LG = o.legend ? { w: 19.5 * CS, h: 2.6 * CS + LGrows * 19 } : null;
@@ -277,6 +277,19 @@
         }
         for (const [ox, oy] of [[-1.1, 1.2], [1, 1.4], [0, 2.2]]) g += `<circle cx="${f(top[0] + ox * s)}" cy="${f(top[1] + oy * s)}" r="${f(1 * s)}" fill="#fff" stroke="#000" stroke-width="${f(wT)}"/>`;
         return g; },
+      // suomerkki: vaakaviiva ja sen yllä kolme lyhyttä tupasta
+      marsh(x, b, s) { const w = 3.4 * s; return el(seg(x - w, b, x + w, b) + seg(x - w * .45, b - .3, x - w * .7, b - 2.4 * s) + seg(x, b - .3, x, b - 2.9 * s) + seg(x + w * .45, b - .3, x + w * .7, b - 2.4 * s), wT); },
+      // kaislikko: hoikat korret, osalla nuijamainen tähkä
+      reeds(x, b, s, r) { s *= 1.25; let d = '', g = ''; const n = 3 + Math.floor(r() * 3);
+        for (let q = 0; q < n; q++) { const x0 = x + (q - (n - 1) / 2) * 1.5 * s, h = (5 + r() * 3.5) * s, lean = (r() - .5) * 1.6 * s; d += `M${f(x0)} ${f(b)}Q${f(x0 + lean * .3)} ${f(b - h * .6)} ${f(x0 + lean)} ${f(b - h)}`;
+          if (r() < .45) g += `<ellipse cx="${f(x0 + lean * .9)}" cy="${f(b - h * .82)}" rx="${f(.55 * s)}" ry="${f(1.4 * s)}" fill="#000"/>`; }
+        return el(seg(x - 3 * s, b + .4, x + 3 * s, b + .4), wT) + el(d, wT) + g; },
+      // lumi: harva kuusisakarainen tähti
+      snow(x, y, s) { const R = 1.6 * s; let d = ''; for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; d += seg(x - Math.cos(a) * R, y - Math.sin(a) * R, x + Math.cos(a) * R, y + Math.sin(a) * R); } return el(d, wT); },
+      // jää: rosoinen halkeama
+      ice(x0, y0, r) { const p = [[x0 + 1 + r() * 4, y0 + 2 + r() * 4]]; for (let k = 0; k < 3; k++) { const q = p[p.length - 1]; p.push([q[0] + 3 + r() * 3, q[1] + (r() - .3) * 5]); } return el(P(p), wT); },
+      // laava: aaltoilevat valumat
+      lava(x0, y0, r) { let d = ''; for (let k = 0; k < 2; k++) { const y = y0 + 4 + k * 6 + r() * 2, xa = x0 + 1 + r() * 3; d += `M${f(xa)} ${f(y)}q2.2 -2.2 4.4 0t4.4 0t4.4 0`; } return el(d, wM); },
       treasure(x, y) { return el([-.7, .7].map(oo => seg(x - 5 + oo, y - 5, x + 5 + oo, y + 5) + seg(x + 5 + oo, y - 5, x - 5 + oo, y + 5)).join('')); },
     };
     // vuoriston syvyys: etäisyys (ruutuina) lähimpään muuhun kuin vuoriruutuun; keskellä korkeammat huiput
@@ -318,6 +331,14 @@
       else if (t === 'palm') { const n = r() < .4 ? 2 : 1; for (let q = 0; q < n; q++) { const y = (j + .55) * CS + r() * CS * .4; SYM.push([y, S.palm(cx + (r() - .5) * 10, y, .9 + r() * .35, r)]); } }
       else if (t === 'grass' && r() < .12 && !underDecor(cx, b)) { let nb = 0; for (const [a, c] of N8) if (land(i + a, j + c)) nb++; if (nb > 4) { const x = cx + (r() - .5) * 8; SYM.push([b, el(`M${f(x - 2.5)} ${f(b - 4)}Q${f(x - 1.5)} ${f(b - 2)} ${f(x - .5)} ${f(b - .5)}M${f(x)} ${f(b - 5)}L${f(x)} ${f(b - .5)}M${f(x + 2.5)} ${f(b - 4)}Q${f(x + 1.5)} ${f(b - 2)} ${f(x + .5)} ${f(b - .5)}`, wT)]); } }
       else if (t === 'treasure') SYM.push([(j + .5) * CS + 6, S.treasure(cx, (j + .5) * CS)]);
+      else if (t === 'marsh') { const n = 1 + Math.floor(r() * 2); for (let q = 0; q < n; q++) { const y = (j + .4) * CS + r() * CS * .5; SYM.push([y, S.marsh(cx + (r() - .5) * 9, y, .7 + r() * .3)]); } }
+      else if (t === 'reeds') { const y = (j + .6) * CS + r() * CS * .3; SYM.push([y, S.reeds(cx + (r() - .5) * 6, y, .7 + r() * .3, r)]); }
+      else if (t === 'snow') { if (r() < .5) { const y = (j + .3) * CS + r() * CS * .5; SYM.push([y, S.snow(cx + (r() - .5) * 9, y, .8 + r() * .4)]); } }
+      else if (t === 'ice') SYM.push([j * CS, S.ice(i * CS, j * CS, r)]);
+      else if (t === 'fell') { const y = b - 1 + (r() - .5) * 3; SYM.push([y, S.hill(cx + (r() - .5) * 3, y, .9 + r() * .4)]); }
+      else if (t === 'stones') { const n = 2 + Math.floor(r() * 2); for (let q = 0; q < n; q++) { const y = (j + .4) * CS + r() * CS * .55; SYM.push([y, S.rock(cx + (r() - .5) * 11, y, .4 + r() * .3, r)]); } }
+      else if (t === 'lava') SYM.push([j * CS, S.lava(i * CS, j * CS, r)]);
+      else if (t === 'ash') { let d = ''; const n = 6 + Math.floor(r() * 4); for (let q = 0; q < n; q++) d += `M${f(i * CS + 1 + r() * (CS - 2))} ${f(j * CS + 1 + r() * (CS - 2))}h.01`; SYM.push([j * CS, el(d, Math.max(wT * 2.4, 1.1))]); }
     }
     SYM.sort((a, b) => a[0] - b[0]).forEach(s => out.push(s[1]));
 
@@ -359,7 +380,7 @@
     const titleW = doc.title ? font.textPath(doc.title, 0, 0, 14, 5, 'l').w : 0, titleX = Math.max(1.6 * CS + titleW / 2, Math.min(MW / 2, (CP ? CP.x - CP.r - 2 * CS : MW) - titleW / 2));
     if (o.title && doc.title) placed.push({ x0: titleX - titleW / 2, y0: MH - 2.3 * CS - 3, x1: titleX + titleW / 2, y1: MH - 2.3 * CS + 17 });
     const AM = areasM.model(doc), labelsOut = [], outlines = [];
-    const busy = { mountain: 3, conifer: 1, deciduous: 1, palm: 1, treasure: 4, kraken: 4, hill: 1, river: 1, cliff: 1, building: 2, ruins: 2, skullcave: 4, volcano: 4 };
+    const busy = { fell: 1, reeds: 1, stones: 1, marsh: 1, mountain: 3, conifer: 1, deciduous: 1, palm: 1, treasure: 4, kraken: 4, hill: 1, river: 1, cliff: 1, building: 2, ruins: 2, skullcave: 4, volcano: 4 };
     for (const name of AM.order.slice().sort((a, b) => AM.byName[a].level - AM.byName[b].level || AM.byName[b].size - AM.byName[a].size)) {
       const A = AM.byName[name]; if (!A.size) continue;
       const st = areasM.styleFor(doc, AM, name);
@@ -418,6 +439,10 @@
         beach: (x, y) => { let d = ''; for (let q = 0; q < 22; q++) d += `M${f(x - 9 + lr() * 18)} ${f(y - 9 + lr() * 9)}h.01`; return el(d, Math.max(wT * 1.9, .9)); },
         cliff: (x, y) => { let d = ''; for (let q = 0; q < 8; q++) d += seg(x - 9 + q * 2.5, y - .5, x - 9 + q * 2.5 + .3, y - 4.5 - lr() * 1.5); return el(d, wT) + el(P([[x - 10, y - 6], [x - 6, y - 7.6], [x - 2, y - 5.5], [x + 2, y - 7.4], [x + 6, y - 5.7], [x + 10, y - 6.8]])) + el(seg(x - 10, y, x + 10, y), wC); },
         building: (x, y) => S.house(x - 4, y - 1, .75, lr) + S.house(x + 5, y, .7, lr),
+        marsh: (x, y) => S.marsh(x - 4, y - 3, .75) + S.marsh(x + 4, y - 1, .7), reeds: (x, y) => S.reeds(x, y - 1, .8, lr),
+        snow: (x, y) => S.snow(x - 4, y - 6, .9) + S.snow(x + 4, y - 3, .8), ice: (x, y) => S.ice(x - 10, y - 10, lr),
+        fell: (x, y) => S.hill(x, y - 1, .8), stones: (x, y) => S.rock(x - 4, y - 1, .5, lr) + S.rock(x + 4, y, .45, lr),
+        lava: (x, y) => S.lava(x - 10, y - 12, lr), ash: (x, y) => { let d = ''; for (let q = 0; q < 12; q++) d += `M${f(x - 9 + lr() * 18)} ${f(y - 9 + lr() * 9)}h.01`; return el(d, Math.max(wT * 2.4, 1.1)); },
         ruins: (x, y) => S.ruins(x + 1, y - 1, .7, lr),
         volcano: (x, y) => S.volcano(x, y - 1, .32, lr, 4),
         skullcave: (x, y) => S.skull(x - 1, y, .42, lr),

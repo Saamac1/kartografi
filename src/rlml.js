@@ -37,12 +37,14 @@
     water: 'vesi', grass: 'niitty', shrubs: 'pensaikko', conifer: 'havumetsä', deciduous: 'lehtimetsä',
     palm: 'palmu', mountain: 'vuori', hill: 'kukkula', river: 'joki', treasure: 'aarre', kraken: 'kraken',
     cliff: 'rantakallio', beach: 'hiekkaranta', building: 'rakennukset', ruins: 'linnan rauniot', skullcave: 'luurankoluola', volcano: 'tulivuori',
+    marsh: 'suo', reeds: 'kaislikko', snow: 'lumi', ice: 'jää', fell: 'tunturi', stones: 'kivikko', lava: 'laava', ash: 'tuhka',
   };
   const STYLES = ['sea', 'cave', 'ship'];
   const tilesMod = () => KG.tiles || (typeof require !== 'undefined' ? (() => { try { return require('./tiles.js'); } catch (e) { return null; } })() : null);
 
-  // Merikartan piirtotyyppi tilen kuvauksesta
-  function typeOf(spec) {
+  // Merikartan piirtotyyppi tilen nimen osista: piirtäjän oma valinta nimelle, jota ei ole
+  // pelin tyylissä eikä sisäänrakennetussa tyylissä (dataformaatit 9.6)
+  function guessKind(spec) {
     const s = String(spec || '').toUpperCase();
     if (s.includes('KRAKEN')) return 'kraken';
     if (s.includes('TREASURE')) return 'treasure';
@@ -60,8 +62,37 @@
     if (s.includes('CLIFF')) return 'cliff';
     if (s.startsWith('SAND') || s.includes('BEACH')) return 'beach';
     if (s.startsWith('WATER') || s.startsWith('SEA')) return 'water';
+    if (s.includes('MARSH') || s.includes('BOG') || s.includes('SWAMP')) return 'marsh';
+    if (s.includes('REED')) return 'reeds';
+    if (s.includes('SNOW')) return 'snow';
+    if (s.startsWith('ICE')) return 'ice';
+    if (s.includes('FELL') || s.includes('TUNDRA')) return 'fell';
+    if (s.includes('STONE') || s.includes('BOULDER')) return 'stones';
+    if (s.includes('LAVA') || s.includes('MAGMA')) return 'lava';
+    if (s.includes('ASH') || s.includes('BASALT')) return 'ash';
     return 'grass';
   }
+  // ---- sisäänrakennettu paperityyli (style-default.js): merikartan rivit, haettu kerran
+  const styleDefault = () => KG.styleDefault || (typeof require !== 'undefined' ? require('./style-default.js') : null);
+  let seaRows = null;
+  const seaDefaults = () => seaRows || (seaRows = styleDefault() ? parseStyle(styleDefault().SEA).glyphs : []);
+  // tyylin rivi nimelle: tarkin nimi ja sen perusnimet, sitten ilman nimiavaruutta (STD.FOREST.conifer → FOREST.conifer)
+  function rowFor(rows, name) {
+    const parts = String(name).split('.');
+    for (let k = 0; k < parts.length; k++) {
+      if (k > 0 && !/^[A-Z][A-Z0-9_]*$/.test(parts[k - 1])) break;
+      const r = glyphFor(rows, parts.slice(k).join('.')); if (r) return r;
+    }
+    return null;
+  }
+  // Merikartan laji: pelin tyylin rivi, sitten sisäänrakennettu rivi, ja kummassakin ensin
+  // entiteetit (`with`) ja sitten tile; lopuksi laji nimen osista.
+  function kindOf(spec, rules) {
+    const names = specNames(spec), order = names.slice(1).concat(names[0]);
+    for (const rows of [rules || [], seaDefaults()]) for (const n of order) { const r = rowFor(rows, n); if (r && SEA_KINDS.includes(r.kind)) return r.kind; }
+    return guessKind(spec);
+  }
+  const typeOf = spec => kindOf(spec, []);
   function toId(text) {
     const s = String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
     return s || 'ALUE';
@@ -247,7 +278,7 @@
     return s;
   }
   // ---- projekti: karttatiedosto + tyylitiedosto (paper) + kielitiedosto
-  const SEA_KINDS = ['water', 'grass', 'shrubs', 'conifer', 'deciduous', 'palm', 'mountain', 'hill', 'river', 'treasure', 'kraken', 'cliff', 'beach', 'building', 'ruins', 'skullcave', 'volcano'];
+  const SEA_KINDS = ['water', 'grass', 'shrubs', 'conifer', 'deciduous', 'palm', 'mountain', 'hill', 'river', 'treasure', 'kraken', 'cliff', 'beach', 'building', 'ruins', 'skullcave', 'volcano', 'marsh', 'reeds', 'snow', 'ice', 'fell', 'stones', 'lava', 'ash'];
   const DUNGEON_KINDS = ['solid', 'floor', 'void', 'door', 'stairs', 'exit'];
   const STYLE_HEAD = /^(maps\.theme|tiles\.glyphs|areas\.labels)\s+paper\s*$/i;
   // tiedoston laji sisällöstä: ensimmäinen määrittely ratkaisee kielitiedoston (luku 10)
@@ -599,8 +630,35 @@
   function parseTextsText(t) { const o = {}; for (const l of t.split('\n')) { const p = parseText(l.trim().replace(/^-\s*/, '')); if (p) o[p[0]] = p[1]; } return o; }
 
   // palojen nimet kartan tyylin mukaan (tyylin vaihtuessa)
-  function refreshNames(doc) { for (const e of doc.legend) { const known = DEFAULT_LEGEND.find(d => d.ch === e.ch && d.spec === e.spec); e.name = known && doc.style === 'sea' ? known.name : (doc.style !== 'sea' && tilesMod() ? tilesMod().nameOf(e.spec) : TYPE_NAMES[typeOf(e.spec)]); } }
-  function typeMap(doc) { const m = {}; for (const e of doc.legend) { const r = glyphFor(doc.tileRules || [], specNames(e.spec)[0]); m[e.ch] = r && SEA_KINDS.includes(r.kind) ? r.kind : typeOf(e.spec); } return m; }
+  function refreshNames(doc) { for (const e of doc.legend) { const known = DEFAULT_LEGEND.find(d => d.ch === e.ch && d.spec === e.spec); e.name = known && doc.style === 'sea' ? known.name : (doc.style !== 'sea' && tilesMod() ? tilesMod().nameOf(e.spec) : TYPE_NAMES[kindOf(e.spec, doc.tileRules)]); } }
+  // ---- pala (vaihe 5): legendin rivi ja tarvittaessa paperityylin rivi
+  // p = { ch, spec, kind, opts, decor }; oldCh muokkaa olemassa olevaa palaa (merkin vaihto vaihtaa sen piirroksessakin).
+  // Tyylin rivi kirjoitetaan vain, kun laji tai määreet eroavat siitä, minkä piirtäjä muuten valitsisi.
+  function setPiece(doc, p, oldCh) {
+    const spec = String(p.spec || '').trim(), ch = p.ch;
+    if (!spec || !/^[A-Z]/.test(spec)) throw new Error('palalla on oltava tile, esimerkiksi MARSH tai FLOOR with KEY');
+    if (!ch || [...ch].length !== 1) throw new Error('merkki on yksi merkki');
+    if (ch !== oldCh && doc.legend.some(e => e.ch === ch)) throw new Error(`merkki ${ch} on jo käytössä`);
+    let e = oldCh != null ? doc.legend.find(x => x.ch === oldCh) : null;
+    if (!e) { e = { ch, spec, name: '' }; doc.legend.push(e); }
+    else if (oldCh !== ch) { doc.grid = doc.grid.map(r => r.split(oldCh).join(ch)); e.ch = ch; }
+    e.spec = spec; if (p.decor) e.decor = true; else delete e.decor;
+    const tile = specNames(spec)[0], opts = (p.opts || []).filter(Boolean), sea = !doc.style || doc.style === 'sea';
+    doc.tileRules = (doc.tileRules || []).filter(r => r.tile !== tile);
+    const auto = sea ? kindOf(spec, doc.tileRules) : tilesMod().classify(spec, doc.tileRules).kind;
+    if (p.kind && (p.kind !== auto || opts.length)) doc.tileRules.push({ tile, kind: p.kind, opts });
+    refreshNames(doc);
+    return e;
+  }
+  // palan tiedot dialogia varten: laji ja määreet sellaisina kuin piirtäjä ne nyt näkee
+  function pieceOf(doc, ch) {
+    const e = doc.legend.find(x => x.ch === ch); if (!e) return null;
+    const tile = specNames(e.spec)[0], row = (doc.tileRules || []).find(r => r.tile === tile), sea = !doc.style || doc.style === 'sea';
+    const kind = sea ? kindOf(e.spec, doc.tileRules) : tilesMod().classify(e.spec, doc.tileRules).kind;
+    return { ch: e.ch, spec: e.spec, kind, opts: row ? row.opts.slice() : [], decor: !!e.decor };
+  }
+  const freeCharFor = (doc, pref) => freeChar(new Set(doc.legend.map(e => e.ch)), pref);
+  function typeMap(doc) { const m = {}; for (const e of doc.legend) m[e.ch] = kindOf(e.spec, doc.tileRules); return m; }
 
   function resize(doc, W, H) {
     const fc = fillChar(doc), g = [];
@@ -610,7 +668,7 @@
     return doc;
   }
 
-  const api = { makeAtlas, unmakeAtlas, resplitAtlas, sheetParts, sheetId, parseSheetId, colName, projectOf, projectFiles, renameSource, fileTemplate, mapOfKind, inferStyle, kindOfName, kindOfEntry, defaultName, KINDS, SHIP_LEGEND, CAVE_LEGEND, atRoots, specNames, parseProject, serializeProject, serializeStyle, serializeLang, parseStyle, parseLang, kindOfText, SEA_KINDS, DUNGEON_KINDS, attach, refreshNames, DEFAULT_LEGEND, TYPE_NAMES, STYLES, typeOf, toId, ID_RE, parse, parseFile, serialize, serializeFile, serializeMap, typeMap, blankDoc, newMap, normalize, resize, fillChar, parseRule, ruleToString, parseText, parseLegendLine, legendLine, rulesText, textsText, parseRulesText, parseTextsText };
+  const api = { setPiece, pieceOf, freeCharFor, kindOf, guessKind, rowFor, makeAtlas, unmakeAtlas, resplitAtlas, sheetParts, sheetId, parseSheetId, colName, projectOf, projectFiles, renameSource, fileTemplate, mapOfKind, inferStyle, kindOfName, kindOfEntry, defaultName, KINDS, SHIP_LEGEND, CAVE_LEGEND, atRoots, specNames, parseProject, serializeProject, serializeStyle, serializeLang, parseStyle, parseLang, kindOfText, SEA_KINDS, DUNGEON_KINDS, attach, refreshNames, DEFAULT_LEGEND, TYPE_NAMES, STYLES, typeOf, toId, ID_RE, parse, parseFile, serialize, serializeFile, serializeMap, typeMap, blankDoc, newMap, normalize, resize, fillChar, parseRule, ruleToString, parseText, parseLegendLine, legendLine, rulesText, textsText, parseRulesText, parseTextsText };
   KG.rlml = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

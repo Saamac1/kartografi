@@ -97,3 +97,40 @@ test('in KARTTA rajaa piirto-ohjeen yhteen karttaan', () => {
   assert.deepEqual(f.maps[1].rules, [{ level: 0, size: 9 }, { name: 'X', hide: true }]);
   assert.match(rlml.serializeStyle(f), /- X in B hide/);
 });
+
+// ---- vaihe 5: laji datasta ja uusi pala
+const { rlml: R5 } = require('./helpers');
+test('laji tulee tyylistä: sisäänrakennettu rivi, pelin rivi voittaa, nimiavaruus ja arvaus', () => {
+  assert.equal(R5.kindOf('FOREST.deciduous', []), 'deciduous');
+  assert.equal(R5.kindOf('STD.FOREST.conifer', []), 'conifer');
+  assert.equal(R5.kindOf('GRASS with HOUSE', []), 'building');
+  assert.equal(R5.kindOf('SAND', []), 'beach');
+  assert.equal(R5.kindOf('SAND', [{ tile: 'SAND', kind: 'grass', opts: [] }]), 'grass');
+  assert.equal(R5.kindOf('MARSH.moss', []), 'marsh');
+  assert.equal(R5.kindOf('SWAMPY_BOG', []), 'marsh');
+  assert.equal(R5.kindOf('SOMETHING', []), 'grass');
+});
+
+test('uusi pala lisää legendin rivin ja vain tarvittaessa tyylin rivin', () => {
+  const d = R5.blankDoc(6, 3); d.grid = ['~~~~~~', '~,,,~~', '~~~~~~'];
+  R5.setPiece(d, { ch: 'm', spec: 'MARSH', kind: 'marsh' });
+  assert.ok(d.legend.some(e => e.ch === 'm' && e.spec === 'MARSH' && e.name === 'suo'));
+  assert.ok(!d.tileRules.some(r => r.tile === 'MARSH'), 'oletuslaji ei kirjoita riviä');
+  R5.setPiece(d, { ch: 'q', spec: 'PEAT', kind: 'marsh' });
+  assert.deepEqual(d.tileRules.find(r => r.tile === 'PEAT'), { tile: 'PEAT', kind: 'marsh', opts: [] });
+  assert.equal(R5.typeMap(d).q, 'marsh');
+  // muokkaus: merkin vaihto vaihtaa piirroksenkin, ja laji vaihtuu
+  R5.setPiece(d, { ch: 'b', spec: 'SAND', kind: 'beach' }, ',');
+  assert.deepEqual(d.grid[1], '~bbb~~');
+  assert.equal(R5.pieceOf(d, 'b').kind, 'beach');
+  assert.throws(() => R5.setPiece(d, { ch: 'm', spec: 'X', kind: 'grass' }), /jo käytössä/);
+  // tyylin rivi tallentuu paperityyliin
+  const f = R5.projectOf(d, 'Testi'); assert.match(R5.serializeStyle(f), /- PEAT marsh/);
+});
+
+test('luolan pala: kuvio ja symboli tyylin riville', () => {
+  const d = R5.mapOfKind('cave', 6, 4);
+  R5.setPiece(d, { ch: 'w', spec: 'WELL', kind: 'floor', opts: ['symbol', 'barrel'] });
+  assert.deepEqual(d.tileRules.find(r => r.tile === 'WELL'), { tile: 'WELL', kind: 'floor', opts: ['symbol', 'barrel'] });
+  assert.deepEqual(R5.pieceOf(d, 'w'), { ch: 'w', spec: 'WELL', kind: 'floor', opts: ['symbol', 'barrel'], decor: false });
+});
