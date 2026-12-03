@@ -231,3 +231,12 @@ button.primary { font-weight: 600; }
 .nrow .nopts input[type=number] { width: 4.2em; }
 .nrow .nmark { color: #c8143c; font-size: 11px; }
 .namesrc { margin-top: 14px; } .namesrc summary { cursor: pointer; color: #555; }
+
+/* projektitila (vaihe 9) */
+.projmaps { display: grid; gap: 4px; margin: 6px 0; }
+.projmaps .pfile { font-size: 12px; color: #6b6257; margin-top: 6px; }
+.projmaps button { text-align: left; }
+.projmaps button.on { font-weight: 600; outline: 2px solid var(--line); }
+.projmaps button[disabled] { opacity: .55; }
+.fsec h5 { margin: 10px 0 4px; font-size: 13px; }
+#btnProjTop.dirty::after, #btnProjSave.dirty::after { content: ' •'; }

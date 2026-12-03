@@ -366,6 +366,30 @@ Osiot, joita työkalu ei tunne (`at:`, `vars:`…), säilyvät.
 (soluautomaatti, portaat, aarteet, himmelisali). Laivoille ei ole
 generaattoria.
 
+## Projektitila: RLML-pelin kartat
+
+RLML:n komento `rlml mapeditor PELI [KARTTA]` käynnistää paikallisen palvelimen, joka
+tarjoaa Kartografin ja pelin kartat. Komento tulostaa osoitteen ja avaa sen selaimessa.
+Kartografin kansion se löytää valitsimella `--app`, ympäristömuuttujalla
+`RLML_KARTOGRAFI` tai RLML-repon vierestä (`../kartografi`).
+
+- **Tiedosto**-välilehden **Projekti**-osio listaa pelin kartat tiedostoittain. Kartan
+  napsautus avaa sen editoriin, ja osoitteen `#map=NIMI` avaa sen suoraan.
+- **Tallenna projektiin** (yläpalkissa ja osiossa, `Ctrl+S`) kirjoittaa vain kartan
+  muuttuneet rivit: piirroksen rivit, otsikon koon sekä legendin ja alueiden rivit.
+  Muu tiedosto (RogueScript, `at:`- ja `vars:`-rivit, kommentit, muut kartat) pysyy
+  tavulleen ennallaan. Piste painikkeessa kertoo tallentamattomista muutoksista.
+- RLML tarkistaa koko pelin kartan kanssa ennen kirjoitusta. Virheet näkyvät
+  Projekti-osiossa, ja **Tallenna virheistä huolimatta** kirjoittaa silti.
+- Jos tiedosto muuttui avaamisen jälkeen, mitään ei kirjoiteta. Avaa kartta uudelleen.
+- **Uusi kartta projektiin** tekee seinän ympäröimän pohjan pelin seinä- ja
+  lattiatileistä tiedostoon `maps/nimi.rlml` tai annettuun tiedostoon, jonka peli lataa.
+- Kartta, jonka otsikossa on määreitä, joita Kartografi ei muokkaa (`extends`,
+  `transient`), tai jonka piirros ei ole koodiaidassa, avautuu vain luettavaksi.
+  Generoituja karttoja muokataan niiden generaattorissa.
+- Projektin karttaa ei tallenneta selaimen kartastoon. Paperityyliä ja kielitiedostoa
+  ei vielä muokata projektiin.
+
 ## Rakenne
 
 ```
@@ -381,6 +405,7 @@ src/dungeon.js      luola- ja laivakartat SVG:ksi
 src/generator.js    satunnainen saaristo ja luolasto
 src/print.js        arkki- ja lehtijako, tulostus-HTML
 src/editor.js       ruudukkoeditori
+src/project.js      projektitila: kartan lohkon muokkaus rivitarkasti ja rlml-palvelimen rajapinta
 src/main.js         kytkennät
 tests/              yksikkötestit (node --test)
 examples/           esimerkkikartat (merikartta, pelin neljä karttaa)
@@ -390,6 +415,7 @@ examples/           esimerkkikartat (merikartta, pelin neljä karttaa)
 
 ```
 npm test          # jäsennys, piirto, generaattori, tulostus (ei riippuvuuksia)
+RLML_BIN=…/rlml RLML_GAMES=peli1:peli2 npm test   # lisäksi projektitila oikeaa palvelinta vasten
 npm run test:ui   # käyttöliittymä oikeassa selaimessa (Puppeteer)
 ```
 

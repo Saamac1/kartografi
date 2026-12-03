@@ -19,6 +19,7 @@
     <button data-tab="file">Tiedosto</button><button data-tab="read">Kartan luku</button><button data-tab="edit" class="on">Kartan muokkaus</button><button data-tab="preview" class="only-mobile">Esikatselu</button><button data-tab="areas">Alueet</button><button data-tab="src">Lähdekoodi</button><button data-tab="names">Nimet</button><button data-tab="print">Tulostus</button><button data-tab="help">Ohje</button>
   </nav>
   <span class="grp undo"><button id="btnUndo" title="Kumoa (Ctrl+Z)">↶</button><button id="btnRedo" title="Tee uudelleen (Ctrl+Y)">↷</button></span>
+  <button id="btnProjTop" hidden title="Tallentaa kartan projektiin (Ctrl+S)">Tallenna projektiin</button>
   <span id="status" class="status"></span><button id="btnPrev" hidden title="Palauta kartta, joka oli auki ennen esimerkkiä">Palauta edellinen</button>
 </header>
 
@@ -41,6 +42,22 @@
     </div>
 
     <div class="panel filepanel" data-for="file">
+      <section class="fsec" id="projSec" hidden><h4>Projekti</h4>
+        <p class="hint" id="projInfo"></p>
+        <div id="projMaps" class="projmaps"></div>
+        <div class="row">
+          <button id="btnProjSave" disabled title="Kirjoittaa kartan muuttuneet rivit projektin tiedostoon (Ctrl+S)">Tallenna projektiin</button>
+          <button id="btnProjForce" hidden title="Kirjoittaa kartan, vaikka peli ei lataudu sen kanssa">Tallenna virheistä huolimatta</button>
+        </div>
+        <div id="projDiag" class="checks"></div>
+        <h5>Uusi kartta projektiin</h5>
+        <div class="row">
+          <label>Nimi <input id="projNewName" type="text" placeholder="CELLAR" size="12"></label>
+          <label>Koko <input id="projNewW" type="number" value="20" min="3" max="1000"> × <input id="projNewH" type="number" value="10" min="3" max="1000"></label>
+          <label>Tiedosto <input id="projNewFile" type="text" placeholder="maps/cellar.rlml" size="16"></label>
+          <button id="btnProjNew">Lisää</button>
+        </div>
+      </section>
       <section class="fsec"><h4>Kartasto</h4>
         <p class="hint">Kartasto on joukko karttoja sekä niiden yhteinen paperityyli ja nimet. Se tallennetaan RLML-tiedostoina, ja tiedostoja voi muokata tekstinä <b>Lähdekoodi</b>-välilehdellä.</p>
         <label class="wide">Nimi <input id="atlasTitle" type="text" placeholder="Kartaston nimi"></label>
@@ -236,6 +253,7 @@
 <script src="src/print.js"></script>
 <script src="src/editor.js"></script>
 <script src="src/examples.js"></script>
+<script src="src/project.js"></script>
 <script src="src/main.js"></script>
 </body>
 </html>

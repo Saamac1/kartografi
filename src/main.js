@@ -4,6 +4,9 @@
   const KG = globalThis.KG, $ = id => document.getElementById(id);
   const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ei tallennusta */ } } };
   let doc = null;
+  // projektitila (vaihe 9): projektin kartta, jota muokataan (proj.cur.doc === doc), ei tallennu selaimen kartastoon
+  const proj = { data: null, cur: null };
+  const inProject = () => !!(proj.cur && proj.cur.doc === doc);
   // kartasto tallentuu selaimeen tiedostoina [{ name, kind, text }] (kartat, paperityyli, kielet)
   const projFiles = () => KG.rlml.projectFiles(doc.file);
   const openTexts = texts => KG.rlml.parseProject(texts).maps[0];
@@ -146,7 +149,7 @@
 
   // ---- piirto ja esikatselu
   let renderT = 0, last = null, zoom = 1, popup = null;
-  function touched() { refreshModel(); showChecks(); refreshUndo(); store.set('kg.proj', JSON.stringify(projFiles())); scheduleRender(); const t = document.body.dataset.tab; if (t === 'file') fillFileTab(); if (t === 'src') refreshSrc(); }
+  function touched() { refreshModel(); showChecks(); refreshUndo(); if (!inProject()) store.set('kg.proj', JSON.stringify(projFiles())); projDirty(); scheduleRender(); const t = document.body.dataset.tab; if (t === 'file') fillFileTab(); if (t === 'src') refreshSrc(); }
   // piilossa olevaa esikatselua ei piirretä; piirto tehdään, kun esikatselu tulee näkyviin tai kuvaa tarvitaan
   let pvDirty = false;
   const pvShown = () => (popup && !popup.closed) || $('previewPane').offsetParent !== null;
@@ -643,6 +646,76 @@
     else $('atlasInfo').innerHTML = 'Iso kartta voidaan tallentaa karttalehtinä: jokainen lehti on oma RLML-kartta (<code>' + doc.name + '.A01</code>, <code>' + doc.name + '.B10</code> …; kirjain on sarake, numero rivi). Lehden koko kirjoitetaan atlaksen <code>atlas</code>-riville.';
   }
   function afterDocChange() { ed.undo = []; ed.redo = []; { const n = KG.areas.normalize(doc); if (n) doc.warnings = (doc.warnings || []).concat(`Sisäkkäisiä rajauksia yhdistettiin: ${n}`); } buildLegendPick(); selArea = null; refreshModel(); fillNames(); buildPalette(); buildAreaList(); ed.setDoc(); touched(); if (doc.warnings && doc.warnings.length) status(doc.warnings[0]); }
+  // ---- projektitila (RLML-kartografi.md, vaihe 9): `rlml mapeditor PELI` palvelee sivua
+  function projDirty() {
+    const on = inProject(), dirty = on && !proj.cur.readonly && KG.project.patchBlock(proj.cur.text, proj.cur.before, doc) !== proj.cur.text;
+    for (const id of ['btnProjSave', 'btnProjTop']) { const b = $(id); if (!b) continue; b.disabled = !on || proj.cur.readonly; b.classList.toggle('dirty', !!dirty); }
+  }
+  function showDiag(list) {
+    const rows = (list || []).filter(d => d.level === 'error' || d.level === 'warning').slice(0, 30);
+    $('projDiag').innerHTML = rows.map(d => `<div class="${d.level === 'error' ? 'error' : 'warn'}">${esc(d.file)}${d.line ? ':' + d.line : ''}: ${esc(d.message)}</div>`).join('');
+  }
+  function fillProj() {
+    const d = proj.data; if (!d) return;
+    const errs = d.diagnostics.filter(x => x.level === 'error').length;
+    $('projInfo').innerHTML = `Projektin kartat (${d.maps.length}). Kartografi muokkaa vain kartan omia rivejä, ja tallennus tarkistaa koko pelin.` + (errs ? ` <b>Pelissä on ${errs} latausvirhettä.</b>` : '') +
+      (inProject() ? `<br>Auki: <b>${esc(proj.cur.name)}</b> (${esc(proj.cur.file)})` + (proj.cur.readonly ? ` – vain luettava: ${esc(proj.cur.reason)}` : '') : '');
+    const box = $('projMaps'); box.innerHTML = '';
+    for (const [file, maps] of KG.project.byFile(d.maps)) {
+      const h = document.createElement('div'); h.className = 'pfile'; h.textContent = file; box.appendChild(h);
+      for (const m of maps) {
+        const b = document.createElement('button'); b.textContent = m.kind === 'generated' ? `${m.name} (generoitu)` : `${m.name} – ${m.width} × ${m.height}`;
+        b.disabled = m.kind === 'generated'; b.title = m.kind === 'generated' ? 'Generoitua karttaa muokataan sen generaattorissa' : `${file}, rivit ${m.first}–${m.last}`;
+        b.classList.toggle('on', inProject() && proj.cur.name === m.name); b.onclick = () => projOpen(m.name); box.appendChild(b);
+      }
+    }
+    showDiag(d.diagnostics);
+  }
+  async function projRefresh() { const d = await KG.project.server.project(); if (d) { proj.data = d; fillProj(); } }
+  async function projOpen(name) {
+    if (inProject() && $('btnProjSave').classList.contains('dirty') && !confirm(`Kartassa ${proj.cur.name} on tallentamattomia muutoksia. Avataanko silti ${name}?`)) return;
+    const r = await KG.project.server.map(name);
+    if (r.status !== 200) { status(r.data.error || 'Karttaa ei voitu avata'); return; }
+    const b = KG.project.blockDoc(r.data.text, name, r.data.map.file);
+    if (!b.doc) { status('Karttaa ei voitu lukea'); return; }
+    proj.cur = { doc: b.doc, name: r.data.map.name, file: r.data.map.file, text: r.data.text, hash: r.data.hash, before: b.before, readonly: !b.ok, reason: b.reason };
+    doc = b.doc; $('btnProjForce').hidden = true; afterDocChange(); fillProj(); setTab('edit');
+    status(b.ok ? `Avattu ${proj.cur.name} (${proj.cur.file})` : `${proj.cur.name} avattiin vain luettavana: ${b.reason}`);
+  }
+  async function projSave(force) {
+    if (!inProject() || proj.cur.readonly) return;
+    const text = KG.project.patchBlock(proj.cur.text, proj.cur.before, doc);
+    if (text === proj.cur.text) { status('Ei tallennettavia muutoksia'); return; }
+    const r = await KG.project.server.save(proj.cur.name, text, proj.cur.hash, { force });
+    if (r.status === 200) {
+      proj.cur.text = text; proj.cur.hash = r.data.hash; proj.cur.before = KG.project.snapshot(doc); $('btnProjForce').hidden = true;
+      showDiag(r.data.diagnostics); projDirty(); status(`Tallennettu ${r.data.file}, rivit ${r.data.first}–${r.data.last}`); projRefresh();
+    } else if (r.status === 422) {
+      showDiag(r.data.diagnostics || [{ level: 'error', file: proj.cur.file, line: 0, message: r.data.error }]);
+      $('btnProjForce').hidden = !r.data.diagnostics; setTab('file'); status('Peli ei lataudu tämän kartan kanssa – katso virheet Tiedosto-välilehdeltä');
+    } else if (r.status === 409) status(`${proj.cur.file} muuttui avaamisen jälkeen: avaa kartta uudelleen (muutoksesi ovat yhä editorissa)`);
+    else status(r.data.error || `Tallennus epäonnistui (${r.status})`);
+  }
+  async function projNew() {
+    const name = $('projNewName').value.trim().toUpperCase(), w = +$('projNewW').value || 20, h = +$('projNewH').value || 10, file = $('projNewFile').value.trim();
+    if (!KG.rlml.ID_RE.test(name)) { status('Anna kartalle nimi, esimerkiksi CELLAR'); return; }
+    const t = await KG.project.server.template(name, w, h);
+    if (t.status !== 200) { status(t.data.error); return; }
+    const r = await KG.project.server.create(name, file, t.data.text);
+    if (r.status !== 200) { if (r.data.diagnostics) showDiag(r.data.diagnostics); status(r.data.error || `Karttaa ei voitu lisätä (${r.status})`); return; }
+    $('projNewName').value = ''; await projRefresh(); await projOpen(name); status(`Lisätty ${name} tiedostoon ${r.data.file}`);
+  }
+  $('btnProjSave').onclick = () => projSave(false);
+  $('btnProjTop').onclick = () => projSave(false);
+  $('btnProjForce').onclick = () => projSave(true);
+  $('btnProjNew').onclick = projNew;
+  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 's' && inProject()) { e.preventDefault(); projSave(false); } });
+  (async () => {
+    const d = await KG.project.server.project(); if (!d) return;
+    proj.data = d; $('projSec').hidden = false; $('btnProjTop').hidden = false; fillProj();
+    const m = location.hash.match(/map=([^&]+)/); if (m) await projOpen(decodeURIComponent(m[1])); else setTab('file');
+  })();
+
   afterDocChange(); setTab(store.get('kg.tab') || 'file');
   window.KG_APP = { get doc() { return doc; }, editor: ed, render };
 })();
