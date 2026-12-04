@@ -2,6 +2,7 @@
 const path = require('path');
 const src = f => path.join(__dirname, '..', 'src', f);
 require(src('style-default.js'));
+require(src('symbols.js'));
 const rlml = require(src('rlml.js'));
 const tiles = require(src('tiles.js'));
 const font = require(src('font.js'));

@@ -377,6 +377,35 @@ Osiot, joita työkalu ei tunne (`at:`, `vars:`…), säilyvät.
 (soluautomaatti, portaat, aarteet, himmelisali). Laivoille ei ole
 generaattoria.
 
+## Kuvasto: omat symbolit
+
+**Kuvasto**-välilehti listaa merikartan symbolilliset palat (metsät, vuoret, talot,
+rauniot, tulivuori, luurankoluola, aarre, kraken, suo …).
+
+- **Vie SVG** antaa Kartografin oman symbolin SVG-tiedostona. Se on kartan yksiköissä
+  (ruutu on 16 yksikköä), ja kiinnityskohta on origossa. Tiedostoa voi muokata
+  esimerkiksi Inkscapessa.
+- **Lataa kuva…** korvaa symbolin SVG- tai PNG-kuvalla. Useampi kuva kerralla on
+  vaihtoehtoja, joista arvotaan yksi kuhunkin kohtaan. SVG puhdistetaan: skriptit,
+  tapahtumat ja ulkoiset viittaukset poistetaan.
+- **Kohta** (alareuna tai keskikohta), **Koko** (ruutu tai alueen mukaan, kuten
+  tulivuori) ja **Tiheys** (kuvia ruutua kohden) säätävät sijoitusta.
+- **Palauta oletus** tuo Kartografin oman symbolin takaisin.
+
+Valinta tallentuu paperityylin riviksi (dataformaatit 9.6):
+
+```
+tiles.glyphs paper
+- KRAKEN kraken symbol kuvat/kalmari.svg
+- FOREST.conifer conifer symbol kuvat/kuusi-1.svg kuvat/kuusi-2.svg density 2
+```
+
+Kuvat säilyvät selaimessa. **Tallenna** lataa ne kartaston muiden tiedostojen kanssa,
+ja **Avaa…** ottaa ne takaisin, kun ne valitaan yhdessä kartaston tiedostojen kanssa.
+Projektitilassa kuva tallentuu heti pelin kansioon `kuvat/`, ja tyylin rivit tallentuvat
+pelin paperityyliin **Tallenna projektiin** -painikkeella (alla). Kuvasto koskee
+toistaiseksi merikarttoja.
+
 ## Projektitila: RLML-pelin kartat
 
 RLML:n komento `rlml mapeditor PELI [KARTTA]` käynnistää paikallisen palvelimen, joka
@@ -398,8 +427,14 @@ Kartografin kansion se löytää valitsimella `--app`, ympäristömuuttujalla
 - Kartta, jonka otsikossa on määreitä, joita Kartografi ei muokkaa (`extends`,
   `transient`), tai jonka piirros ei ole koodiaidassa, avautuu vain luettavaksi.
   Generoituja karttoja muokataan niiden generaattorissa.
-- Projektin karttaa ei tallenneta selaimen kartastoon. Paperityyliä ja kielitiedostoa
-  ei vielä muokata projektiin.
+- **Paperityyli:** kartan avaus lukee pelin paperityylin (`tiles.glyphs paper`,
+  `maps.theme paper`) ja sen kuvat. Uuden palan ja kuvaston rivit tallentuvat
+  Tallenna projektiin -painikkeella rivitarkasti pelin tyylitiedostoon. Jos pelillä ei
+  ole paperityyliä, se tehdään tiedostoon, jonka peli lataa (esimerkiksi
+  `style/paper.rlml`, kun pelissä on `include style/*`). Kuvaston kuvat tallentuvat heti
+  kansioon `kuvat/`.
+- Projektin karttaa ei tallenneta selaimen kartastoon. Kielitiedostoa ei vielä muokata
+  projektiin.
 
 ## Rakenne
 
@@ -408,6 +443,7 @@ index.html          käyttöliittymä
 manifest.json, sw.js, icons/   asennettava sovellus (PWA)
 css/app.css
 src/style-default.js  sisäänrakennettu paperityyli: palojen lajit ja symbolit
+src/symbols.js      kuvasto: kuvien puhdistus, sijoitus ja vienti
 src/rlml.js         RLML-tiedoston luku ja kirjoitus
 src/font.js         päätteellinen kursiivi viivafontti
 src/areas.js        alueet: yhdisteet, hierarkia, tarkistukset

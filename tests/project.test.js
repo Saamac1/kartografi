@@ -118,3 +118,17 @@ test('oikeat pelit: jokainen kartta palaa muuttumattomana ja yksi ruutu on yksi 
   assert.ok(maps > 0);
   console.log(`kartat: ${maps} muokattavaa, ${readonly} vain luettavaa`);
 });
+
+test('paperityylin rivit muokataan rivitarkasti', () => {
+  const text = '# Paperityyli\n\nmaps.theme paper\n- default sea\n\ntiles.glyphs paper\n- FOREST conifer\n- KRAKEN kraken decor\n\nareas.labels paper\n- level 0 size 11\n';
+  const { rows } = project.styleRows(text);
+  assert.deepStrictEqual(rows.map(r => r.tile), ['FOREST', 'KRAKEN']);
+  assert.strictEqual(project.patchStyle(text, rows, rows), text);
+  const after = rows.map(r => r.tile === 'KRAKEN' ? { tile: 'KRAKEN', kind: 'kraken', opts: ['decor', 'symbol', 'kuvat/k.svg'] } : r).concat({ tile: 'PEAT', kind: 'marsh', opts: [] });
+  const out = project.patchStyle(text, rows, after);
+  assert.strictEqual(out.split('\n').length, text.split('\n').length + 1);
+  assert.ok(out.includes('tiles.glyphs paper\n- FOREST conifer\n- KRAKEN kraken decor symbol kuvat/k.svg\n- PEAT marsh\n\nareas.labels paper'), out);
+  // poisto ja uusi tiedosto
+  assert.ok(!project.patchStyle(out, after, after.filter(r => r.tile !== 'PEAT')).includes('PEAT'));
+  assert.strictEqual(project.patchStyle('', [], [{ tile: 'KRAKEN', kind: 'kraken', opts: ['symbol', 'kuvat/k.svg'] }]), 'tiles.glyphs paper\n- KRAKEN kraken symbol kuvat/k.svg\n');
+});

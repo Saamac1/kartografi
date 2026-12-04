@@ -1,6 +1,6 @@
 // Generoitu: node tools/build-sw.js
 // Välimuisti, jolla sovellus toimii ilman verkkoa. Uusi versio otetaan käyttöön seuraavalla avauksella.
-const CACHE = 'kartografi-9431ae54529e';
+const CACHE = 'kartografi-b87e14e11bc1';
 const FILES = [
  "./",
  "index.html",
@@ -18,6 +18,7 @@ const FILES = [
  "src/renderer.js",
  "src/rlml.js",
  "src/style-default.js",
+ "src/symbols.js",
  "src/tiles.js",
  "icons/apple-touch-icon.png",
  "icons/icon-192.png",

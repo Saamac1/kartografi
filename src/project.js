@@ -97,6 +97,35 @@
     return lines.join('\n') + (ended ? '\n' : '');
   }
 
+  // ---- paperityylin rivit (vaihe 6): `tiles.glyphs paper` -osion rivit muokataan rivitarkasti
+  const rowLine = r => `- ${[r.tile, r.kind].concat(r.opts || []).filter(Boolean).join(' ')}`;
+  const rowKey = r => rowLine(r);
+  const rowsKey = rows => (rows || []).map(rowKey).join('\n');
+  // tyylin teksti, jossa ovat `after`-rivit niiltä osin kuin ne erosivat `before`-riveistä:
+  // muuttunut rivi korvataan, uusi lisätään osion loppuun ja poistettu poistetaan
+  function patchStyle(text, before, after) {
+    const ended = !text || text.endsWith('\n');
+    let lines = text ? text.replace(/\n$/, '').split('\n') : [];
+    const was = new Map((before || []).map(r => [r.tile, rowKey(r)])), now = new Map((after || []).map(r => [r.tile, r]));
+    const changed = [...now.values()].filter(r => was.get(r.tile) !== rowKey(r)), gone = [...was.keys()].filter(t => !now.has(t));
+    if (!changed.length && !gone.length) return text;
+    let h = lines.findIndex(l => /^tiles\.glyphs\s+paper\s*$/i.test(l.trim()));
+    if (h < 0) { while (lines.length && !lines[lines.length - 1].trim()) lines.pop(); if (lines.length) lines.push(''); lines.push('tiles.glyphs paper'); h = lines.length - 1; }
+    let end = h; for (let k = h + 1; k < lines.length && lines[k].trim().startsWith('-'); k++) end = k;
+    const tileOf = l => (l.trim().match(/^-\s*(\S+)/) || [])[1];
+    for (let k = end; k > h; k--) if (gone.includes(tileOf(lines[k]))) { lines.splice(k, 1); end--; }
+    for (const r of changed) {
+      const k = lines.findIndex((l, i) => i > h && i <= end && tileOf(l) === r.tile);
+      if (k >= 0) lines[k] = rowLine(r); else { lines.splice(end + 1, 0, rowLine(r)); end++; }
+    }
+    return lines.join('\n') + (ended ? '\n' : '');
+  }
+  // tyylin teksti riveiksi { tile, kind, opts } ja piirtotavat kartoittain
+  function styleRows(text) {
+    const st = rlml.parseStyle(text || '');
+    return { rows: st.glyphs.filter(g => g.kind || g.opts.length).map(g => ({ tile: g.tile, kind: g.kind, opts: g.opts.slice() })), themes: st.themes };
+  }
+
   // ---- palvelimen rajapinta (`rlml mapeditor`, vaihe 8b)
   async function call(method, path, body, headers) {
     const r = await fetch(path, { method, body, headers, credentials: 'same-origin' });
@@ -109,13 +138,24 @@
     map: name => call('GET', 'api/map?name=' + encodeURIComponent(name)),
     save: (name, text, hash, opts) => call('PUT', 'api/map?name=' + encodeURIComponent(name) + (opts && opts.force ? '&force=1' : '') + (opts && opts.dry ? '&dry=1' : ''), text, { 'If-Match': hash, 'Content-Type': 'text/plain; charset=utf-8' }),
     template: (name, w, h) => call('GET', `api/template?name=${encodeURIComponent(name)}&width=${w}&height=${h}`),
+    paper: () => call('GET', 'api/paper'),
+    // pelin tiedosto sellaisenaan: { status, text, hash } (PNG data-URI:na)
+    async file(path) {
+      const r = await fetch('api/file?path=' + encodeURIComponent(path), { credentials: 'same-origin' });
+      if (r.status !== 200) return { status: r.status };
+      const hash = (r.headers.get('ETag') || '').replace(/"/g, '');
+      if (/\.png$/i.test(path)) { const b = new Uint8Array(await r.arrayBuffer()); let bin = ''; for (let i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]); return { status: 200, hash, text: 'data:image/png;base64,' + btoa(bin) }; }
+      return { status: 200, hash, text: await r.text() };
+    },
+    // kirjoittaa tiedoston: hash on luetun tiedoston tiiviste, tai null uudelle tiedostolle
+    putFile: (path, body, hash) => call('PUT', 'api/file?path=' + encodeURIComponent(path), body, hash ? { 'If-Match': hash } : { 'If-None-Match': '*' }),
     create: (name, file, text, opts) => call('POST', `api/map?name=${encodeURIComponent(name)}` + (file ? '&file=' + encodeURIComponent(file) : '') + (opts && opts.force ? '&force=1' : ''), text, { 'Content-Type': 'text/plain; charset=utf-8' }),
   };
 
   // kartat tiedostoittain luettelon rakentamista varten
   function byFile(maps) { const out = new Map(); for (const m of maps) { if (!out.has(m.file)) out.set(m.file, []); out.get(m.file).push(m); } return out; }
 
-  const api = { blockDoc, patchBlock, snapshot, section, byFile, server };
+  const api = { blockDoc, patchBlock, snapshot, section, byFile, server, patchStyle, styleRows, rowsKey };
   KG.project = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

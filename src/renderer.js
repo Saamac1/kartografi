@@ -58,6 +58,10 @@
     const tm = rlml.typeMap(doc);
     const T = []; for (let j = 0; j < H; j++) { T.push([]); const r = doc.grid[j] || ''; for (let i = 0; i < W; i++) T[j].push(tm[r[i]] || 'water'); }
     const type = (i, j) => (i < 0 || j < 0 || i >= W || j >= H) ? 'water' : T[j][i];
+    // kuvaston kuvat (vaihe 6): legendin merkin rivi, jonka symbol on kuvatiedosto, korvaa piirretyn symbolin
+    const symM = KG.symbols || (typeof require !== 'undefined' && require('./symbols.js'));
+    const SH = symM.sheet(o.images || (doc.file && doc.file.images) || doc.images || {}), OV = {};
+    for (const e of doc.legend) { const names = rlml.specNames(e.spec); for (const n of names.slice(1).concat(names[0])) { const im = symM.rowImages(rlml.rowFor(doc.tileRules || [], n)); if (im) { OV[e.ch] = im; break; } } }
     const land = (i, j) => { const t = type(i, j); return t !== 'water' && t !== 'kraken'; };
     const el = (d, w, fill) => d ? `<path d="${d}" fill="${fill || 'none'}" stroke="#000" stroke-width="${f(w == null ? wM : w)}"/>` : '';
     const white = d => `<path d="${d}" fill="#fff" stroke="none"/>`;
@@ -292,13 +296,54 @@
       lava(x0, y0, r) { let d = ''; for (let k = 0; k < 2; k++) { const y = y0 + 4 + k * 6 + r() * 2, xa = x0 + 1 + r() * 3; d += `M${f(xa)} ${f(y)}q2.2 -2.2 4.4 0t4.4 0t4.4 0`; } return el(d, wM); },
       treasure(x, y) { return el([-.7, .7].map(oo => seg(x - 5 + oo, y - 5, x + 5 + oo, y + 5) + seg(x + 5 + oo, y - 5, x - 5 + oo, y + 5)).join('')); },
     };
+    function tentacle(bx, by, a0, len, w0, curl, ph, club, sc) {
+      const N = 18, pts = []; let x = bx, y = by;
+      for (let i = 0; i <= N; i++) { const s = i / N, a = a0 + curl * s * s * 2.6 + .32 * Math.sin(1.1 + ph + s * 3.2) * s; const w = club ? (s < .7 ? w0 * (.55 - .2 * s) : w0 * (.9 * Math.sin((s - .7) / .3 * Math.PI) + .15)) : w0 * Math.pow(1 - s, .85) + .35; pts.push([x, y, a, w, s]); x += Math.cos(a) * len / N; y += Math.sin(a) * len / N; }
+      const Lf = [], Rt = []; for (const [x2, y2, a, w] of pts) { const nx = -Math.sin(a), ny = Math.cos(a); Lf.push([x2 + nx * w, y2 + ny * w]); Rt.push([x2 - nx * w, y2 - ny * w]); }
+      let g = shape(smoothD(Lf.concat(Rt.reverse()), true), wM / sc); const sg = curl > 0 ? 1 : -1; let d = '';
+      for (let i = 1; i < N; i++) { const [x2, y2, a, w, s] = pts[i]; if (club && s < .7) continue; const nx = -Math.sin(a) * sg, ny = Math.cos(a) * sg, rr = Math.max(.7, w * .3); d += `M${f(x2 + nx * w * .5 + rr)} ${f(y2 + ny * w * .5)}a${f(rr)} ${f(rr)} 0 1 0 ${f(-2 * rr)} 0a${f(rr)} ${f(rr)} 0 1 0 ${f(2 * rr)} 0`; }
+      return g + el(d, wT / sc);
+    }
+    // kraken: jättikalmari, jonka vesirajan alapuoli on rajattu pois; (cx, cy) on vesiraja
+    function krakenAt(cx, cy, kn) {
+      const KS = 1.25, wl = x => 352 + (((x / 4) | 0) % 2 ? 1 : -1) * .8;
+      const clip = [[470, 170], [646, 170]]; for (let x = 646; x >= 470; x -= 8) clip.push([x, wl(x)]);
+      let g = `<clipPath id="kclip${kn}"><path d="${P(clip, true)}"/></clipPath><g transform="translate(${f(cx)} ${f(cy)}) scale(${KS}) translate(-558 -352)"><g clip-path="url(#kclip${kn})">`;
+      g += tentacle(540, 354, -2.25, 72, 6, -1.1, 0, false, KS) + tentacle(574, 354, -.95, 62, 6, 1.1, 1, false, KS) + tentacle(548, 356, -1.85, 92, 5, -.7, 2, true, KS) + tentacle(566, 356, -1.3, 88, 5, .8, 3, true, KS);
+      const bx = 558, by = 356, tx = 582, ty = 262, ax = tx - bx, ay = ty - by, L = Math.hypot(ax, ay), ux = ax / L, uy = ay / L, nx = -uy, ny = ux, at = (s, oo) => [bx + ax * s + nx * oo, by + ay * s + ny * oo];
+      g += shape(P([at(.68, -8), at(.82, -17), [tx, ty], at(.82, 17), at(.68, 8)], true), wM / KS) + el(P([at(.68, 0), [tx, ty]]), wT / KS);
+      const sd = [[0, 17], [.2, 20.5], [.4, 19], [.6, 14], [.8, 7]], ml = sd.map(([s, oo]) => at(s, -oo)), mr = sd.map(([s, oo]) => at(s, oo)).reverse();
+      g += shape(smoothD(ml.concat([[tx, ty]], mr), true), wM / KS);
+      let d = ''; for (let s = .16; s < .8; s += .06) { const w = 20 * (1 - s * .85); d += P([at(s, w * .3), at(s - .03, w * .95)]); } g += el(d, wT / KS);
+      d = ''; for (const [s, oo, rr] of [[.3, -6, 2], [.45, -9, 1.5], [.55, -3, 1.7], [.38, 2, 1.3], [.62, -7, 1.2]]) { const c = at(s, oo); d += `M${f(c[0] + rr)} ${f(c[1])}a${f(rr)} ${f(rr)} 0 1 0 ${f(-2 * rr)} 0a${f(rr)} ${f(rr)} 0 1 0 ${f(2 * rr)} 0`; } g += el(d, wT / KS);
+      const e = at(.11, -9);
+      g += `<ellipse cx="${f(e[0])}" cy="${f(e[1])}" rx="6.5" ry="5" transform="rotate(${f(Math.atan2(uy, ux) * 180 / Math.PI)} ${f(e[0])} ${f(e[1])})" fill="#fff" stroke="#000" stroke-width="${f(wM / KS)}"/><circle cx="${f(e[0])}" cy="${f(e[1])}" r="2.8" fill="#000"/><circle cx="${f(e[0] - 1)}" cy="${f(e[1] - 1)}" r=".8" fill="#fff"/>`;
+      g += tentacle(528, 357, -2.9, 58, 7, 1.5, 4, false, KS) + tentacle(586, 357, -.25, 48, 7, -1.5, 5, false, KS) + tentacle(552, 358, -2.2, 40, 6.5, 1.7, 6, false, KS);
+      g += '</g>';
+      d = ''; for (let x = 486; x < 632; x += 13) d += `M${f(x)} ${f(wl(x) + 6)}Q${f(x + 4)} ${f(wl(x) + 2.5)} ${f(x + 8)} ${f(wl(x) + 6)}`;
+      g += el(smoothD(Array.from({ length: 21 }, (_, q) => [478 + q * 8.2, wl(478 + q * 8.2)]), false), wM / KS) + el(d, wT / KS) + '</g>';
+      return g;
+    }
+    // ---- symbolin vienti (Kuvasto): yksi symboli origoon kartan yksiköissä
+    if (o.symbolOnly) {
+      const r = rng(1), k = o.symbolOnly, X = {
+        conifer: [() => S.conifer(0, 0, 1), [-12, -26, 24, 30]], deciduous: [() => S.deciduous(0, 0, 1, r), [-12, -26, 24, 30]], shrubs: [() => S.shrubs(0, 0, 1, r), [-12, -14, 26, 18]],
+        palm: [() => S.palm(0, 0, 1, r), [-16, -24, 32, 28]], mountain: [() => S.mountain(0, 0, 1, r, 1), [-14, -24, 28, 28]], hill: [() => S.hill(0, 0, 1), [-12, -12, 24, 16]], fell: [() => S.hill(0, 0, 1), [-12, -12, 24, 16]],
+        building: [() => S.house(0, 0, 1, r), [-12, -14, 26, 18]], ruins: [() => S.ruins(0, 0, 1, r), [-12, -16, 26, 20]], skullcave: [() => S.skull(0, 0, 1, r), [-30, -40, 60, 44]],
+        volcano: [() => S.volcano(0, 0, 1, r), [-26, -76, 64, 82]], treasure: [() => S.treasure(0, -5), [-8, -12, 16, 16]], stones: [() => S.rock(0, 0, 1, r), [-6, -8, 12, 10]],
+        marsh: [() => S.marsh(0, 0, 1), [-6, -5, 12, 7]], reeds: [() => S.reeds(0, 0, 1, r), [-8, -14, 16, 16]], snow: [() => S.snow(0, -3, 1), [-4, -7, 8, 8]],
+        kraken: [() => krakenAt(0, 0, 'x'), [-112, -232, 224, 244]],
+      }[k];
+      if (!X) return null;
+      return { body: X[0](), vb: X[1] };
+    }
     // vuoriston syvyys: etäisyys (ruutuina) lähimpään muuhun kuin vuoriruutuun; keskellä korkeammat huiput
     const MD = T.map(row => row.map(t => t === 'mountain' ? 99 : 0));
     for (let it = 0; it < 12; it++) { let ch = false; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { if (!MD[j][i]) continue; let m = 99; for (const [a, c] of N8) { const x = i + a, y = j + c; m = Math.min(m, x < 0 || y < 0 || x >= W || y >= H ? 0 : MD[y][x]); } if (m + 1 < MD[j][i]) { MD[j][i] = m + 1; ch = true; } } if (!ch) break; }
     // koristeet (tulivuori, luurankoluola): yksi kuva yhtenäistä aluetta kohden, koko alueen mukaan
     const decorBox = [], underDecor = (x, y) => decorBox.some(([x0, y0, x1, y1]) => x > x0 && x < x1 && y > y0 && y < y1);
     { const seen = new Set();
-      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const t = T[j][i]; if ((t !== 'volcano' && t !== 'skullcave') || seen.has(j * W + i)) continue;
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const t = T[j][i]; if ((t !== 'volcano' && t !== 'skullcave') || seen.has(j * W + i) || OV[(doc.grid[j] || '')[i]]) continue;
         const st = [[i, j]], cells = []; seen.add(j * W + i);
         while (st.length) { const [a, c] = st.pop(); cells.push([a, c]); for (const [da, dc] of N8) { const x = a + da, y = c + dc; if (x >= 0 && y >= 0 && x < W && y < H && T[y][x] === t && !seen.has(y * W + x)) { seen.add(y * W + x); st.push([x, y]); } } }
         let sx = 0, my = 0; for (const [a, c] of cells) { sx += a; my = Math.max(my, c); }
@@ -306,8 +351,17 @@
         const sc = t === 'volcano' ? Math.max(.8, Math.min(2.4, n * .75)) : Math.max(1, Math.min(2.4, n * .85));
         decorBox.push(t === 'volcano' ? [cx - 19 * sc, b - 25 * sc, cx + 19 * sc, b + 4] : [cx - 1.4 * 17 * sc, b - 2.3 * 17 * sc, cx + 1.4 * 17 * sc, b + 4]);
         SYM.push([b, t === 'volcano' ? S.volcano(cx, b, sc, r) : S.skull(cx, b, sc, r)]); } }
+    // kuvat koko alueen kokoisina (scale area): yksi kuva yhtenäistä aluetta kohden kuten tulivuori
+    { const seen = new Set();
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const ch = (doc.grid[j] || '')[i], ov = OV[ch]; if (!ov || ov.scale !== 'area' || seen.has(j * W + i)) continue;
+        const st = [[i, j]], cells = []; seen.add(j * W + i);
+        while (st.length) { const [a, c] = st.pop(); cells.push([a, c]); for (const [da, dc] of N8) { const x = a + da, y = c + dc; if (x >= 0 && y >= 0 && x < W && y < H && (doc.grid[y] || '')[x] === ch && !seen.has(y * W + x)) { seen.add(y * W + x); st.push([x, y]); } } }
+        let sx = 0, my = 0; for (const [a, c] of cells) { sx += a; my = Math.max(my, c); }
+        const r = rng(h32(i, j, 79)), cx = (sx / cells.length + .5) * CS, b = (my + 1) * CS - 3, sc = Math.max(.8, Math.min(2.4, Math.sqrt(cells.length) * .75));
+        SYM.push([b, SH.place(ov.paths[Math.floor(r() * ov.paths.length)], cx, b, sc, ov.anchor)]); } }
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const t = T[j][i], cx = (i + .5) * CS, b = (j + 1) * CS - 2, r = rng(h32(i, j, 77));
+      { const ov = OV[(doc.grid[j] || '')[i]]; if (ov) { if (ov.scale !== 'area') { const n = ov.density; for (let q = 0; q < n; q++) { const x = cx + (n > 1 ? (r() - .5) * 12 : (r() - .5) * 3), y = n > 1 ? (j + .35) * CS + r() * CS * .7 : b; SYM.push([y, SH.place(ov.paths[Math.floor(r() * ov.paths.length)], x, y, .85 + r() * .3, ov.anchor)]); } } continue; } }
       if (t === 'mountain') { const hk = 1 + .3 * Math.min(3, MD[j][i] - 1), s = .75 + r() * .6, x = cx + (r() - .5) * 5, y = b + (r() - .5) * 3; SYM.push([y, S.mountain(x, y, s, r, hk)]); if (hk === 1 && r() < .35) { const y2 = b + 3; SYM.push([y2, S.mountain(cx + (r() < .5 ? -7 : 7), y2, .45 + r() * .25, r)]); } }
       else if (t === 'cliff') {
         // jyrkänne vesirajaa vasten: rosoinen yläreuna ja pystyviivoitus rantaan asti
@@ -342,35 +396,9 @@
     }
     SYM.sort((a, b) => a[0] - b[0]).forEach(s => out.push(s[1]));
 
-    // ---- kraken: jättikalmari, vesirajan alapuoli rajattu pois
-    function tentacle(bx, by, a0, len, w0, curl, ph, club, sc) {
-      const N = 18, pts = []; let x = bx, y = by;
-      for (let i = 0; i <= N; i++) { const s = i / N, a = a0 + curl * s * s * 2.6 + .32 * Math.sin(1.1 + ph + s * 3.2) * s; const w = club ? (s < .7 ? w0 * (.55 - .2 * s) : w0 * (.9 * Math.sin((s - .7) / .3 * Math.PI) + .15)) : w0 * Math.pow(1 - s, .85) + .35; pts.push([x, y, a, w, s]); x += Math.cos(a) * len / N; y += Math.sin(a) * len / N; }
-      const Lf = [], Rt = []; for (const [x2, y2, a, w] of pts) { const nx = -Math.sin(a), ny = Math.cos(a); Lf.push([x2 + nx * w, y2 + ny * w]); Rt.push([x2 - nx * w, y2 - ny * w]); }
-      let g = shape(smoothD(Lf.concat(Rt.reverse()), true), wM / sc); const sg = curl > 0 ? 1 : -1; let d = '';
-      for (let i = 1; i < N; i++) { const [x2, y2, a, w, s] = pts[i]; if (club && s < .7) continue; const nx = -Math.sin(a) * sg, ny = Math.cos(a) * sg, rr = Math.max(.7, w * .3); d += `M${f(x2 + nx * w * .5 + rr)} ${f(y2 + ny * w * .5)}a${f(rr)} ${f(rr)} 0 1 0 ${f(-2 * rr)} 0a${f(rr)} ${f(rr)} 0 1 0 ${f(2 * rr)} 0`; }
-      return g + el(d, wT / sc);
-    }
+    // ---- kraken (piirto alla, krakenAt)
     let kn = 0;
-    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (T[j][i] === 'kraken') {
-      const KS = 1.25, cx = (i + .5) * CS, cy = (j + .9) * CS, wl = x => 352 + (((x / 4) | 0) % 2 ? 1 : -1) * .8;
-      const clip = [[470, 170], [646, 170]]; for (let x = 646; x >= 470; x -= 8) clip.push([x, wl(x)]);
-      let g = `<clipPath id="kclip${kn}"><path d="${P(clip, true)}"/></clipPath><g transform="translate(${f(cx)} ${f(cy)}) scale(${KS}) translate(-558 -352)"><g clip-path="url(#kclip${kn})">`;
-      g += tentacle(540, 354, -2.25, 72, 6, -1.1, 0, false, KS) + tentacle(574, 354, -.95, 62, 6, 1.1, 1, false, KS) + tentacle(548, 356, -1.85, 92, 5, -.7, 2, true, KS) + tentacle(566, 356, -1.3, 88, 5, .8, 3, true, KS);
-      const bx = 558, by = 356, tx = 582, ty = 262, ax = tx - bx, ay = ty - by, L = Math.hypot(ax, ay), ux = ax / L, uy = ay / L, nx = -uy, ny = ux, at = (s, oo) => [bx + ax * s + nx * oo, by + ay * s + ny * oo];
-      g += shape(P([at(.68, -8), at(.82, -17), [tx, ty], at(.82, 17), at(.68, 8)], true), wM / KS) + el(P([at(.68, 0), [tx, ty]]), wT / KS);
-      const sd = [[0, 17], [.2, 20.5], [.4, 19], [.6, 14], [.8, 7]], ml = sd.map(([s, oo]) => at(s, -oo)), mr = sd.map(([s, oo]) => at(s, oo)).reverse();
-      g += shape(smoothD(ml.concat([[tx, ty]], mr), true), wM / KS);
-      let d = ''; for (let s = .16; s < .8; s += .06) { const w = 20 * (1 - s * .85); d += P([at(s, w * .3), at(s - .03, w * .95)]); } g += el(d, wT / KS);
-      d = ''; for (const [s, oo, rr] of [[.3, -6, 2], [.45, -9, 1.5], [.55, -3, 1.7], [.38, 2, 1.3], [.62, -7, 1.2]]) { const c = at(s, oo); d += `M${f(c[0] + rr)} ${f(c[1])}a${f(rr)} ${f(rr)} 0 1 0 ${f(-2 * rr)} 0a${f(rr)} ${f(rr)} 0 1 0 ${f(2 * rr)} 0`; } g += el(d, wT / KS);
-      const e = at(.11, -9);
-      g += `<ellipse cx="${f(e[0])}" cy="${f(e[1])}" rx="6.5" ry="5" transform="rotate(${f(Math.atan2(uy, ux) * 180 / Math.PI)} ${f(e[0])} ${f(e[1])})" fill="#fff" stroke="#000" stroke-width="${f(wM / KS)}"/><circle cx="${f(e[0])}" cy="${f(e[1])}" r="2.8" fill="#000"/><circle cx="${f(e[0] - 1)}" cy="${f(e[1] - 1)}" r=".8" fill="#fff"/>`;
-      g += tentacle(528, 357, -2.9, 58, 7, 1.5, 4, false, KS) + tentacle(586, 357, -.25, 48, 7, -1.5, 5, false, KS) + tentacle(552, 358, -2.2, 40, 6.5, 1.7, 6, false, KS);
-      g += '</g>';
-      d = ''; for (let x = 486; x < 632; x += 13) d += `M${f(x)} ${f(wl(x) + 6)}Q${f(x + 4)} ${f(wl(x) + 2.5)} ${f(x + 8)} ${f(wl(x) + 6)}`;
-      g += el(smoothD(Array.from({ length: 21 }, (_, q) => [478 + q * 8.2, wl(478 + q * 8.2)]), false), wM / KS) + el(d, wT / KS) + '</g>';
-      out.push(g); kn++;
-    }
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (T[j][i] === 'kraken' && !OV[(doc.grid[j] || '')[i]]) { out.push(krakenAt((i + .5) * CS, (j + .9) * CS, kn)); kn++; }
 
     // ---- alueiden nimet: sijoitus tyylisääntöjen mukaan, törmäyksiä vältellen
     const txt = (s, x, y, size, oo) => font.text(s, x, y, size, Object.assign({ w: wM, halo: wM * 4 + 1.5 }, oo || {}));
@@ -450,12 +478,14 @@
         shallow: (x, y) => box(x, y, spS), deep: (x, y) => box(x, y, spS * 4),
       };
       const names = Object.assign({}, rlml.TYPE_NAMES, { shallow: 'matalikko', deep: 'syvä vesi' });
-      legendItems.forEach((t, n) => { const c = n < LGrows ? 0 : 1, rr = n < LGrows ? n : n - LGrows; g += draw[t](col[c], row(rr)) + txt(names[t], col[c] + 16, row(rr) - 7, 7, { align: 'l', gap: 2.2, halo: 0 }); });
+      const ovKind = t => { for (const ch in OV) if (tm[ch] === t) return OV[ch]; return null; };
+      legendItems.forEach((t, n) => { const c = n < LGrows ? 0 : 1, rr = n < LGrows ? n : n - LGrows, ok = ovKind(t); g += (ok ? SH.place(ok.paths[0], col[c], row(rr) - 1, t === 'kraken' ? .12 : .7, ok.anchor) : draw[t](col[c], row(rr))) + txt(names[t], col[c] + 16, row(rr) - 7, 7, { align: 'l', gap: 2.2, halo: 0 }); });
       out.push(g); }
 
     if (o.title && doc.title) out.push(txt(doc.title, titleX, MH - 2.3 * CS, 14, { gap: 5 }));
     if (o.frame) out.push(`<rect x="-10" y="-10" width="${MW + 20}" height="${MH + 20}" fill="none" stroke="#000" stroke-width="${f(wC)}"/><rect x="-5" y="-5" width="${MW + 10}" height="${MH + 10}" fill="none" stroke="#000" stroke-width="${f(wT)}"/>`);
 
+    { const defs = SH.defs(); if (defs) out.unshift(defs); }
     return { body: out.join('\n'), VW: MW + 2 * MG, VH: MH + 2 * MG, MG, k, cellMM: o.cellMM, W, H };
   }
 
@@ -473,7 +503,15 @@
     return { VW: doc.W * CS + 2 * MG, VH: doc.H * CS + 2 * MG };
   }
   const util = { h32, hf, rng, noise, f, pt, P, seg, smoothD, quadPts, chaikin, hatchD, ngon, N8 };
-  const api = { scene, svgWhole, wrap, dims, util, DEFAULTS, CS, MG };
+  // Kartografin piirtämä symboli omaksi SVG-tiedostokseen (Kuvasto), tai null, jos lajia ei voi viedä
+  const SYMBOL_KINDS = ['conifer', 'deciduous', 'shrubs', 'palm', 'mountain', 'hill', 'fell', 'building', 'ruins', 'skullcave', 'volcano', 'treasure', 'stones', 'marsh', 'reeds', 'snow', 'kraken'];
+  function symbolSvg(kind, opts) {
+    const r = scene({ W: 3, H: 3, grid: ['...', '...', '...'], legend: [{ ch: '.', spec: 'GRASS' }], style: 'sea', areas: [], rules: [], texts: {} }, Object.assign({ legend: false, compass: false, title: false, frame: false }, opts || {}, { symbolOnly: kind }));
+    if (!r || !r.vb) return null;
+    const symM = KG.symbols || require('./symbols.js');
+    return symM.exportSvg(kind, r.body, r.vb);
+  }
+  const api = { scene, svgWhole, wrap, dims, util, DEFAULTS, CS, MG, symbolSvg, SYMBOL_KINDS };
   KG.renderer = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

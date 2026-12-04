@@ -7,6 +7,8 @@
   // projektitila (vaihe 9): projektin kartta, jota muokataan (proj.cur.doc === doc), ei tallennu selaimen kartastoon
   const proj = { data: null, cur: null };
   const inProject = () => !!(proj.cur && proj.cur.doc === doc);
+  // kuvaston kuvat (vaihe 6): polku → { type: 'svg'|'png', data }; säilyvät selaimessa ja tallentuvat kartaston mukana
+  let images = (() => { try { return JSON.parse(store.get('kg.images') || '{}') || {}; } catch (e) { return {}; } })();
   // kartasto tallentuu selaimeen tiedostoina [{ name, kind, text }] (kartat, paperityyli, kielet)
   const projFiles = () => KG.rlml.projectFiles(doc.file);
   const openTexts = texts => KG.rlml.parseProject(texts).maps[0];
@@ -129,6 +131,67 @@
       l.querySelector('input').onchange = ev => { doc.atDecor = (doc.atDecor || []).filter(r => r !== root); if (!ev.target.checked) doc.atDecor.push(root); touched(); };
       el.appendChild(l); }
   }
+  // ---- kuvasto (vaihe 6): omat kuvat symboleiksi, Kartografin symbolien vienti ja palautus
+  function dataBlob(uri) { const [h, b64] = uri.split(','), bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: h.slice(5).split(';')[0] }); }
+  function saveImages() { try { localStorage.setItem('kg.images', JSON.stringify(images)); } catch (e) { status('Kuvat eivät mahdu selaimen muistiin: tallenna kartasto, jotta ne säilyvät'); } }
+  // tiedosto kuvastoon: SVG puhdistetaan, PNG luetaan data-URI:ksi; palauttaa polun
+  async function addImage(file) {
+    const name = file.name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-'), path = 'kuvat/' + name;
+    if (/\.svg$/.test(name)) { const t = await file.text(); KG.symbols.svgInfo(t); images[path] = { type: 'svg', data: KG.symbols.sanitizeSvg(t) }; }
+    else { const uri = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('Kuvaa ei voitu lukea')); r.readAsDataURL(file); }); KG.symbols.pngInfo(uri); images[path] = { type: 'png', data: uri }; }
+    return path;
+  }
+  const imgSrc = img => img.type === 'png' ? img.data : 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(img.data);
+  // palan symbolin rivi: entiteetin nimi, jos laji tulee siitä, muuten tile
+  function symKey(e, kind) { const n = KG.rlml.specNames(e.spec); for (const x of n.slice(1)) if (KG.rlml.kindOf(x, doc.tileRules) === kind) return x; return n[0]; }
+  function setRowImages(key, kind, im) {
+    doc.tileRules = doc.tileRules || []; let row = doc.tileRules.find(r => r.tile === key);
+    if (!row) { if (!im) return; row = { tile: key, kind, opts: [] }; doc.tileRules.push(row); }
+    row.opts = KG.symbols.withImages(row.opts, im);
+    if (!im && !row.opts.length && KG.rlml.kindOf(key, doc.tileRules.filter(r => r !== row)) === row.kind) doc.tileRules = doc.tileRules.filter(r => r !== row);
+    touched(); fillSymbols();
+  }
+  let symTarget = null;
+  function fillSymbols() {
+    const box = $('symCards'); box.innerHTML = '';
+    const sea = !doc.style || doc.style === 'sea';
+    const hint = $('symHint'); if (!hint.dataset.base) hint.dataset.base = hint.innerHTML;
+    hint.innerHTML = hint.dataset.base + (sea ? '' : ' <b>Kuvasto koskee nyt merikarttoja; luolan ja laivan symbolit tulevat myöhemmin.</b>') + (inProject() ? ` <b>Projektitilassa kuvat tallentuvat heti projektin kansioon kuvat/, ja tyylin rivit tallentuvat paperityyliin${proj.cur.style && proj.cur.style.file ? ' ' + proj.cur.style.file : ''} Tallenna projektiin -painikkeella.</b>` : '');
+    if (!sea) return;
+    const tm = KG.rlml.typeMap(doc), seen = new Set();
+    for (const e of doc.legend) {
+      const kind = tm[e.ch]; if (!KG.renderer.SYMBOL_KINDS.includes(kind)) continue;
+      const key = symKey(e, kind); if (seen.has(key)) continue; seen.add(key);
+      const im = KG.symbols.rowImages((doc.tileRules || []).find(r => r.tile === key)), card = document.createElement('div'); card.className = 'symcard';
+      const pics = im ? im.paths.slice(0, 2).map(p => KG.symbols.find(images, p)).filter(Boolean).map(imgSrc) : [imgSrc({ type: 'svg', data: KG.renderer.symbolSvg(kind) })];
+      card.innerHTML = `<h5>${e.name.replace(/</g, '&lt;')}</h5><div class="tile">${key} · ${KG.rlml.TYPE_NAMES[kind] || kind}</div>
+        <div class="pv">${pics.map(u => `<img alt="" src="${u}">`).join('')}</div>
+        ${im ? `<div class="own">Oma kuva: ${im.paths.map(p => p.split('/').pop()).join(', ')}</div>` : '<div class="tile">Kartografin oma symboli</div>'}
+        <div class="row"><button data-a="export">Vie SVG</button><button data-a="load">Lataa kuva…</button><button data-a="reset"${im ? '' : ' disabled'}>Palauta oletus</button></div>
+        <div class="row"><label>Kohta <select data-a="anchor"${im ? '' : ' disabled'}><option value="bottom">alareuna</option><option value="center">keskikohta</option></select></label>
+          <label>Koko <select data-a="scale"${im ? '' : ' disabled'}><option value="fixed">ruutu</option><option value="area">alueen mukaan</option></select></label>
+          <label>Tiheys <select data-a="density"${im ? '' : ' disabled'}><option>1</option><option>2</option><option>3</option><option>4</option></select></label></div>`;
+      if (im) { card.querySelector('[data-a=anchor]').value = im.anchor === 'center' ? 'center' : 'bottom'; card.querySelector('[data-a=scale]').value = im.scale; card.querySelector('[data-a=density]').value = String(im.density); }
+      card.querySelector('[data-a=export]').onclick = () => {
+        const own = im && KG.symbols.find(images, im.paths[0]);
+        if (own) download(im.paths[0].split('/').pop(), own.type === 'png' ? dataBlob(own.data) : own.data, own.type === 'png' ? 'image/png' : 'image/svg+xml');
+        else download(kind + '.svg', KG.renderer.symbolSvg(kind), 'image/svg+xml');
+      };
+      card.querySelector('[data-a=load]').onclick = () => { symTarget = { key, kind, im }; $('symFile').click(); };
+      card.querySelector('[data-a=reset]').onclick = () => { setRowImages(key, kind, null); status(`${e.name}: Kartografin oma symboli palautettiin`); };
+      for (const a of ['anchor', 'scale', 'density']) card.querySelector(`[data-a=${a}]`).onchange = ev => { const v = ev.target.value; setRowImages(key, kind, Object.assign({}, im, { [a]: a === 'density' ? +v : v })); };
+      box.appendChild(card);
+    }
+    if (!box.children.length) box.innerHTML = '<p class="hint">Kartan selitteessä ei ole symbolillisia paloja (metsä, vuori, tulivuori, kraken …).</p>';
+  }
+  $('symFile').onchange = async ev => { const fls = [...ev.target.files]; ev.target.value = ''; if (!fls.length || !symTarget) return;
+    try { const paths = []; for (const f of fls) paths.push(await addImage(f)); saveImages();
+      if (inProject()) for (const p of paths) if (!(await projImage(p))) return;
+      const { key, kind, im } = symTarget, area = ['volcano', 'skullcave'].includes(kind);
+      setRowImages(key, kind, { paths, anchor: im ? im.anchor : 'bottom', scale: im ? im.scale : (area ? 'area' : 'fixed'), density: im ? im.density : 1 });
+      status(`${key}: ${fls.length > 1 ? fls.length + ' kuvaa' : 'kuva'} käytössä`);
+    } catch (er) { status(er.message); } };
+
   // ---- uusi tai muokattu pala (vaihe 5): legendin rivi ja tarvittaessa paperityylin rivi
   let pieceEdit = null;
   const SYMBOLS = ['torch', 'window', 'port', 'lantern', 'crate', 'helm', 'hatch', 'ladder', 'mast', 'barrel', 'cannon', 'gem', 'gold', 'key', 'goblet', 'chest', 'amulet', 'himmeli', 'pillar', 'table', 'anchor', 'crew'];
@@ -143,7 +206,7 @@
     $('pcPattern').value = p ? after(p.opts, 'pattern') : ''; $('pcSymbol').value = p ? after(p.opts, 'symbol') : '';
     $('pcSave').textContent = p ? 'Tallenna pala' : 'Lisää';
     $('pcHint').innerHTML = (p ? `Muokataan palaa <b>${p.ch}</b>. Merkin vaihto vaihtaa sen myös piirroksessa.` : 'Pala on legendin rivi: tile (ja <code>with</code>-kohteet) ja sen piirtotapa paperikartalla.') +
-      (inProject() ? ' <b>Projektitilassa vain legendin rivi tallentuu projektiin; piirtotavan rivi jää paperityyliin selaimessa.</b>' : '');
+      (inProject() ? ' Projektitilassa piirtotavan rivi tallentuu projektin paperityyliin Tallenna projektiin -painikkeella.' : '');
   }
   $('pieceBox').addEventListener('toggle', () => { if ($('pieceBox').open) { pieceEdit = null; pieceForm(null); } });
   $('pcNew').onclick = () => { pieceEdit = null; pieceForm(null); };
@@ -166,7 +229,7 @@
   const num = id => parseFloat($(id).value);
   function settings() {
     const mode = document.querySelector('input[name=mode]:checked').value, margin = num('margin');
-    const base = { wMain: num('wMain'), wCoast: num('wCoast'), wThin: num('wThin'), wSea: num('wSea'), spSea: num('spSea'), spSym: num('spSym'), legend: $('optLegend').checked, compass: $('optCompass').checked, title: $('optTitle').checked, frame: $('optFrame').checked, grid: $('optGrid').checked };
+    const base = { images, wMain: num('wMain'), wCoast: num('wCoast'), wThin: num('wThin'), wSea: num('wSea'), spSea: num('spSea'), spSym: num('spSym'), legend: $('optLegend').checked, compass: $('optCompass').checked, title: $('optTitle').checked, frame: $('optFrame').checked, grid: $('optGrid').checked };
     if (mode === 'whole') { const fit = KG.print.fitCell(KG.renderer.dims(doc, base), $('paper').value, $('orientW').value, margin); return Object.assign(base, { mode, margin, cellMM: fit.cellMM, paper: $('paper').value, orient: fit.orient }); }
     return Object.assign(base, { mode, margin, cellMM: num('cellMM'), overlap: num('overlap'), orientT: $('orientT').value });
   }
@@ -404,9 +467,13 @@
   // kaikki kartaston tiedostot peräkkäin (artefaktissa jokainen vahvistetaan erikseen)
   $('btnSave').onclick = async () => { if (srcDirtyAny()) status('Lähdekoodissa on hyväksymättömiä muutoksia: niitä ei tallenneta');
     const list = projFiles().filter(f => f.text.trim());
-    for (const f of list) { const ok = await download(f.name, f.text, 'text/markdown'); if (ok === false) break; } };
+    for (const f of list) { const ok = await download(f.name, f.text, 'text/markdown'); if (ok === false) return; }
+    // kuvaston kuvat omina tiedostoinaan; avattaessa ne yhdistetään tyylin riveihin nimen perusteella
+    for (const [path, img] of Object.entries(images)) { const name = path.split('/').pop(), ok = await download(name, img.type === 'png' ? dataBlob(img.data) : img.data, img.type === 'png' ? 'image/png' : 'image/svg+xml'); if (ok === false) return; } };
   $('btnOpen').onclick = () => $('fileIn').click();
-  $('fileIn').onchange = async e => { const fls = [...e.target.files]; e.target.value = ''; if (!fls.length) return;
+  $('fileIn').onchange = async e => { let fls = [...e.target.files]; e.target.value = ''; if (!fls.length) return;
+    const imgs = fls.filter(f => /\.(svg|png)$/i.test(f.name)); fls = fls.filter(f => !imgs.includes(f));
+    if (imgs.length) { try { for (const f of imgs) await addImage(f); saveImages(); } catch (er) { status(er.message); return; } if (!fls.length) { touched(); status('Kuviin lisättiin ' + imgs.map(f => f.name).join(', ')); return; } }
     try { const texts = await Promise.all(fls.map(async f => ({ name: f.name, text: await f.text() }))); if (!texts.some(t => KG.rlml.kindOfEntry(t) === 'map')) { status('Valitse mukaan myös karttatiedosto (map …)'); return; }
       remember('tiedostojen avaus'); doc = openTexts(texts); store.set('kg.map', '0'); ed.undo = []; afterDocChange(); status('Avattu ' + fls.map(f => f.name).join(', ')); } catch (er) { status('Tiedostoa ei voitu lukea: ' + er.message); } };
   $('btnUndo').onclick = () => { ed.doUndo(); refreshUndo(); }; $('btnRedo').onclick = () => { ed.doRedo(); refreshUndo(); };
@@ -586,7 +653,7 @@
     srcCur = name; $('newFileRow').hidden = true; refreshSrcView(); status(`Uusi tiedosto ${name}: muokkaa ja hyväksy muutokset`); };
 
   // ---- yläpalkin välilehdet: kukin valitsee sivupaneelin sisällön ja näkyvät osat (CSS: body[data-tab])
-  const TAB_TITLES = { read: '', edit: 'Selite', areas: 'Alueet', file: '', src: '', print: 'Tulostus', names: 'Nimet', help: 'Ohje', preview: 'Selite' };
+  const TAB_TITLES = { read: '', edit: 'Selite', areas: 'Alueet', file: '', src: '', symbols: '', print: 'Tulostus', names: 'Nimet', help: 'Ohje', preview: 'Selite' };
   // esikatselun valinta on oma kullekin karttavälilehdelle (luku, muokkaus, alueet); puhelimessa esikatselu on omalla välilehdellään
   const PV_TABS = ['read', 'edit', 'areas'], pvKey = t => 'kg.pv.' + t;
   function applyPv() {
@@ -614,6 +681,7 @@
     if (t === 'file') fillFileTab();
     if (t === 'src') refreshSrc();
     if (t === 'names') fillNames();
+    if (t === 'symbols') fillSymbols();
     applyPv();
     if (was && sv.offsetParent) keepMapPlace(sv, was, wasL, wasT);
     ed.draw();
@@ -677,7 +745,7 @@
   function afterDocChange() { ed.undo = []; ed.redo = []; { const n = KG.areas.normalize(doc); if (n) doc.warnings = (doc.warnings || []).concat(`Sisäkkäisiä rajauksia yhdistettiin: ${n}`); } buildLegendPick(); selArea = null; refreshModel(); fillNames(); buildPalette(); buildAreaList(); ed.setDoc(); touched(); if (doc.warnings && doc.warnings.length) status(doc.warnings[0]); }
   // ---- projektitila (RLML-kartografi.md, vaihe 9): `rlml mapeditor PELI` palvelee sivua
   function projDirty() {
-    const on = inProject(), dirty = on && !proj.cur.readonly && KG.project.patchBlock(proj.cur.text, proj.cur.before, doc) !== proj.cur.text;
+    const on = inProject(), dirty = on && !proj.cur.readonly && (KG.project.patchBlock(proj.cur.text, proj.cur.before, doc) !== proj.cur.text || KG.project.rowsKey(doc.tileRules) !== KG.project.rowsKey(proj.cur.styleBefore));
     for (const id of ['btnProjSave', 'btnProjTop']) { const b = $(id); if (!b) continue; b.disabled = !on || proj.cur.readonly; b.classList.toggle('dirty', !!dirty); }
   }
   function showDiag(list) {
@@ -708,17 +776,55 @@
     const b = KG.project.blockDoc(r.data.text, name, r.data.map.file);
     if (!b.doc) { status('Karttaa ei voitu lukea'); return; }
     proj.cur = { doc: b.doc, name: r.data.map.name, file: r.data.map.file, text: r.data.text, hash: r.data.hash, before: b.before, readonly: !b.ok, reason: b.reason };
+    await projStyle(b.doc);
     doc = b.doc; $('btnProjForce').hidden = true; afterDocChange(); fillProj(); setTab('edit');
     status(b.ok ? `Avattu ${proj.cur.name} (${proj.cur.file})` : `${proj.cur.name} avattiin vain luettavana: ${b.reason}`);
   }
+  // projektin paperityyli (vaihe 6): rivit karttaan, piirtotapa ja kuvat kuvastoon
+  async function projStyle(d) {
+    const pp = await KG.project.server.paper(), file = pp.status === 200 ? (pp.data.files[0] || pp.data.new) : null;
+    proj.cur.style = { file, text: '', hash: null };
+    if (pp.status === 200 && pp.data.files[0]) { const f = await KG.project.server.file(pp.data.files[0]); if (f.status === 200) { proj.cur.style.text = f.text; proj.cur.style.hash = f.hash; } }
+    const st = KG.project.styleRows(proj.cur.style.text), own = new Set(st.rows.map(r => r.tile));
+    d.tileRules = st.rows.concat((d.tileRules || []).filter(r => !own.has(r.tile)));
+    const th = st.themes[d.name] || st.themes.default; if (th) { d.style = th; d.styleSet = true; }
+    KG.rlml.refreshNames(d);
+    proj.cur.styleBefore = d.tileRules.map(r => ({ tile: r.tile, kind: r.kind, opts: (r.opts || []).slice() }));
+    // tyylin kuvat projektin tiedostoista
+    for (const r of d.tileRules) { const im = KG.symbols.rowImages(r); if (!im) continue;
+      for (const p of im.paths) if (!images[p]) { const f = await KG.project.server.file(p); if (f.status === 200) images[p] = { type: /\.png$/i.test(p) ? 'png' : 'svg', data: f.text }; } }
+  }
+  // kuva projektin kansioon heti, kun se ladataan; sama sisältö jo projektissa ei kirjoita mitään
+  async function projImage(path) {
+    const img = images[path], f = await KG.project.server.file(path);
+    if (f.status === 200 && f.text === img.data) return true;
+    const body = img.type === 'png' ? dataBlob(img.data) : img.data;
+    const r = await KG.project.server.putFile(path, body, f.status === 200 ? f.hash : null);
+    if (r.status !== 200) { status(`${path}: ${r.data.error || 'kuvaa ei voitu tallentaa projektiin'}`); return false; }
+    return true;
+  }
+  // tyylin muuttuneet rivit projektin paperityyliin
+  async function projSaveStyle() {
+    const st = proj.cur.style; if (KG.project.rowsKey(doc.tileRules) === KG.project.rowsKey(proj.cur.styleBefore)) return true;
+    if (!st || !st.file) { status('Peli ei lataa paperityyliä: lisää esimerkiksi include style/* pelin päätiedostoon'); return false; }
+    const text = KG.project.patchStyle(st.text, proj.cur.styleBefore, doc.tileRules);
+    const r = await KG.project.server.putFile(st.file, text, st.hash);
+    if (r.status !== 200) { status(`${st.file}: ${r.data.error || 'tyyliä ei voitu tallentaa'}`); return false; }
+    st.text = text; st.hash = r.data.hash; proj.cur.styleBefore = doc.tileRules.map(x => ({ tile: x.tile, kind: x.kind, opts: (x.opts || []).slice() }));
+    return true;
+  }
   async function projSave(force) {
     if (!inProject() || proj.cur.readonly) return;
-    const text = KG.project.patchBlock(proj.cur.text, proj.cur.before, doc);
-    if (text === proj.cur.text) { status('Ei tallennettavia muutoksia'); return; }
+    const text = KG.project.patchBlock(proj.cur.text, proj.cur.before, doc), styleDirty = KG.project.rowsKey(doc.tileRules) !== KG.project.rowsKey(proj.cur.styleBefore);
+    if (text === proj.cur.text) {
+      if (!styleDirty) { status('Ei tallennettavia muutoksia'); return; }
+      if (await projSaveStyle()) { projDirty(); status(`Tallennettu paperityyli ${proj.cur.style.file}`); } return;
+    }
     const r = await KG.project.server.save(proj.cur.name, text, proj.cur.hash, { force });
     if (r.status === 200) {
       proj.cur.text = text; proj.cur.hash = r.data.hash; proj.cur.before = KG.project.snapshot(doc); $('btnProjForce').hidden = true;
-      showDiag(r.data.diagnostics); projDirty(); status(`Tallennettu ${r.data.file}, rivit ${r.data.first}–${r.data.last}`); projRefresh();
+      const styled = styleDirty ? await projSaveStyle() : false;
+      showDiag(r.data.diagnostics); projDirty(); status(`Tallennettu ${r.data.file}, rivit ${r.data.first}–${r.data.last}` + (styled ? ` ja paperityyli ${proj.cur.style.file}` : '')); projRefresh();
     } else if (r.status === 422) {
       showDiag(r.data.diagnostics || [{ level: 'error', file: proj.cur.file, line: 0, message: r.data.error }]);
       $('btnProjForce').hidden = !r.data.diagnostics; setTab('file'); status('Peli ei lataudu tämän kartan kanssa – katso virheet Tiedosto-välilehdeltä');

@@ -16,7 +16,7 @@
 <header class="bar top">
   <strong class="brand">Kartografi</strong>
   <nav class="maintabs" id="mainTabs">
-    <button data-tab="file">Tiedosto</button><button data-tab="read">Kartan luku</button><button data-tab="edit" class="on">Kartan muokkaus</button><button data-tab="preview" class="only-mobile">Esikatselu</button><button data-tab="areas">Alueet</button><button data-tab="src">Lähdekoodi</button><button data-tab="names">Nimet</button><button data-tab="print">Tulostus</button><button data-tab="help">Ohje</button>
+    <button data-tab="file">Tiedosto</button><button data-tab="read">Kartan luku</button><button data-tab="edit" class="on">Kartan muokkaus</button><button data-tab="preview" class="only-mobile">Esikatselu</button><button data-tab="areas">Alueet</button><button data-tab="src">Lähdekoodi</button><button data-tab="symbols">Kuvasto</button><button data-tab="names">Nimet</button><button data-tab="print">Tulostus</button><button data-tab="help">Ohje</button>
   </nav>
   <span class="grp undo"><button id="btnUndo" title="Kumoa (Ctrl+Z)">↶</button><button id="btnRedo" title="Tee uudelleen (Ctrl+Y)">↷</button></span>
   <button id="btnProjTop" hidden title="Tallentaa kartan projektiin (Ctrl+S)">Tallenna projektiin</button>
@@ -73,7 +73,7 @@
         <p class="hint">Kartasto on joukko karttoja sekä niiden yhteinen paperityyli ja nimet. Se tallennetaan RLML-tiedostoina, ja tiedostoja voi muokata tekstinä <b>Lähdekoodi</b>-välilehdellä.</p>
         <label class="wide">Nimi <input id="atlasTitle" type="text" placeholder="Kartaston nimi"></label>
         <div class="row">
-          <button id="btnOpen" title="Valitse kartaston RLML-tiedostot (kartat, paperityyli, kielet; yksi tai useampi)">Avaa…</button><input id="fileIn" type="file" accept=".md,.rlml,.txt" multiple hidden>
+          <button id="btnOpen" title="Valitse kartaston RLML-tiedostot (kartat, paperityyli, kielet; yksi tai useampi)">Avaa…</button><input id="fileIn" type="file" accept=".md,.rlml,.txt,.svg,.png" multiple hidden>
           <select id="exSel" title="Avaa esimerkkikartasto (nykyisen saa takaisin Palauta edellinen -painikkeella)"><option value="">Esimerkki…</option></select>
           <button id="btnSave" title="Tallentaa kaikki kartaston tiedostot">Tallenna</button>
         </div>
@@ -125,6 +125,12 @@
           <button id="btnUnatlas" title="Poista lehtijako: atlaksesta tulee tavallinen kartta">Pura lehtijako</button>
         </div>
       </section>
+    </div>
+
+    <div class="panel symbolpanel" data-for="symbols" id="tSymbols">
+      <p class="hint" id="symHint">Kuvasto: kartan symbolin voi korvata omalla SVG- tai PNG-kuvalla. <b>Vie SVG</b> antaa Kartografin oman symbolin muokattavaksi (esimerkiksi Inkscapessa), ja <b>Lataa kuva…</b> tuo sen tai minkä tahansa kuvan takaisin. Useampi kuva kerralla on vaihtoehtoja, joista arvotaan yksi kuhunkin kohtaan.</p>
+      <div id="symCards" class="symcards"></div>
+      <input id="symFile" type="file" accept=".svg,.png,image/svg+xml,image/png" multiple hidden>
     </div>
 
     <div class="panel" data-for="print" id="tPrint">
@@ -256,6 +262,7 @@
 <div id="printFrameHost" hidden></div>
 <script src="src/style-default.js"></script>
 <script src="src/rlml.js"></script>
+<script src="src/symbols.js"></script>
 <script src="src/font.js"></script>
 <script src="src/tiles.js"></script>
 <script src="src/areas.js"></script>
