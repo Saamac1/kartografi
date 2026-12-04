@@ -379,8 +379,11 @@ generaattoria.
 
 ## Kuvasto: omat symbolit
 
-**Kuvasto**-välilehti listaa merikartan symbolilliset palat (metsät, vuoret, talot,
-rauniot, tulivuori, luurankoluola, aarre, kraken, suo …).
+**Kuvasto**-välilehti listaa kartan symbolilliset palat: merikartalla metsät, vuoret,
+talot, rauniot, tulivuori, luurankoluola, aarre, kraken, suo …; luolassa ja laivassa
+ovet, portaat, poistumat, soihdut, tynnyrit, tykit, arkut ja muut symbolit,
+`at:`-riveillä sijoitetut kohteet sekä pelin omat kohteet, joille Kartografilla ei ole
+symbolia ja jotka se piirtää kirjaimena (`FLOOR with RAT`).
 
 - **Vie SVG** antaa Kartografin oman symbolin SVG-tiedostona. Se on kartan yksiköissä
   (ruutu on 16 yksikköä), ja kiinnityskohta on origossa. Tiedostoa voi muokata
@@ -403,8 +406,9 @@ tiles.glyphs paper
 Kuvat säilyvät selaimessa. **Tallenna** lataa ne kartaston muiden tiedostojen kanssa,
 ja **Avaa…** ottaa ne takaisin, kun ne valitaan yhdessä kartaston tiedostojen kanssa.
 Projektitilassa kuva tallentuu heti pelin kansioon `kuvat/`, ja tyylin rivit tallentuvat
-pelin paperityyliin **Tallenna projektiin** -painikkeella (alla). Kuvasto koskee
-toistaiseksi merikarttoja.
+pelin paperityyliin **Tallenna projektiin** -painikkeella (alla). Luolassa ja laivassa
+kuva korvaa palan symbolin (myös oven, portaat ja poistuman), ja Kartografin oma
+symboli jää riville: `- BARREL symbol barrel kuvat/tynnyri.svg`.
 
 ## Projektitila: RLML-pelin kartat
 

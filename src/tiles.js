@@ -42,14 +42,19 @@
     // rivi ilman lajia (entiteetin symboli, dataformaatit 9.6) antaa vain määreet, ja laji arvataan nimestä
     if (!c || !c.kind) { const b = p.base.toUpperCase(), g = /WALL|HULL|ROCK|STONE|CLIFF/.test(b) ? { kind: 'solid', opts: ['rough'] } : /SEA|WATER|VOID|SKY/.test(b) ? { kind: 'void', opts: [] } : { kind: 'floor', opts: ['unknown'] }; c = c ? { kind: g.kind, opts: c.opts.concat(g.opts) } : g; }
     const opts = c.opts.slice(), syms = [];
-    const oi = opts.indexOf('symbol'); if (oi >= 0 && opts[oi + 1]) syms.push(opts[oi + 1]);
-    for (const w of p.with) { const r = lookup(w, rules); if (r && r.opts.includes('symbol')) { syms.push(r.opts[r.opts.indexOf('symbol') + 1]); continue; }
+    // kuvatiedosto ei ole symbolin nimi: kuvaston kuva piirretään palan kohdalle (symbols.js)
+    const isImg = v => /\.(svg|png)$/i.test(String(v));
+    const oi = opts.indexOf('symbol'); if (oi >= 0 && opts[oi + 1] && !isImg(opts[oi + 1])) syms.push(opts[oi + 1]);
+    for (const w of p.with) { const r = lookup(w, rules); if (r && r.opts.includes('symbol')) { const v = r.opts[r.opts.indexOf('symbol') + 1]; if (v && !isImg(v)) syms.push(v); continue; }
       const root = w.split('.')[0].toUpperCase(); if (ENTITY[root] !== undefined) { if (ENTITY[root]) syms.push(ENTITY[root]); } else syms.push('letter:' + root.charAt(0)); }
     const has = k => opts.includes(k), after = k => { const i = opts.indexOf(k); return i >= 0 ? opts[i + 1] : null; };
     return { kind: c.kind, base: p.base, as: p.as, rough: !has('straight') && (has('rough') || c.kind === 'solid'), straight: has('straight'), pattern: after('pattern'), symbols: syms, locked: has('locked'), dir: has('up') ? 'up' : has('down') ? 'down' : null, thin: has('thin'), unknown: has('unknown') };
   }
   function nameOf(spec) {
     const c = classify(spec, []);
+    // pelin oma kohde (with RAT): nimi kohteen nimestä, ei kirjaimesta
+    const own = parseSpec(spec).with.find(w => ENTITY[w.split('.')[0].toUpperCase()] === undefined);
+    if (own && (!c.symbols.length || c.symbols[0].startsWith('letter:'))) return own.split('.')[0].toLowerCase().replace(/_/g, ' ');
     if (c.symbols.length) return NAMES[c.symbols[0]] || c.symbols[0];
     if (c.kind === 'door') return c.locked ? NAMES['door.locked'] : NAMES.door;
     if (c.kind === 'stairs') return NAMES['stairs.' + (c.dir || 'down')];
@@ -58,7 +63,7 @@
     return NAMES[c.kind] || c.kind;
   }
   function classMap(doc) { const m = {}; for (const e of doc.legend) m[e.ch] = classify(e.spec, doc.tileRules); return m; }
-  const api = { defaults, ENTITY, NAMES, parseSpec, classify, classMap, nameOf };
+  const api = { lookup, defaults, ENTITY, NAMES, parseSpec, classify, classMap, nameOf };
   KG.tiles = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

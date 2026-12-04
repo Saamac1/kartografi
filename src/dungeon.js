@@ -11,6 +11,8 @@
   const A = () => KG.areas || req('./areas.js');
   const CS = 16, MG = 24, TH = 34, LROW = 19;
 
+  // palan selitteen avaimet: ovi, portaat, poistuma ja symbolit
+  function keysOf(c) { const k = []; if (c.kind === 'door') k.push(c.locked ? 'door.locked' : 'door'); if (c.kind === 'stairs') { const sy = c.symbols.find(x => x === 'hatch' || x === 'ladder'); k.push(sy || 'stairs.' + (c.dir || 'down')); } if (c.kind === 'exit') k.push('exit'); if (c.pattern && ['moss', 'runes'].includes(c.pattern)) k.push('pattern.' + c.pattern); for (const x of c.symbols) if (!['hatch', 'ladder'].includes(x) && !x.startsWith('letter:')) k.push(x); return k; }
   function legendEntries(doc, cls) {
     const used = new Set(); for (const r of doc.grid) for (const ch of r) used.add(ch);
     const out = [], seen = new Set(), add = (key, name) => { if (!seen.has(key)) { seen.add(key); out.push({ key, name }); } }, N = T().NAMES;
@@ -21,6 +23,9 @@
       if (c.kind === 'exit') add('exit', N.exit);
       if (c.pattern && ['moss', 'runes'].includes(c.pattern)) add('pattern.' + c.pattern, N[c.pattern]);
       for (const s of c.symbols) if (!['hatch', 'ladder'].includes(s) && !s.startsWith('letter:')) add(s, N[s] || s);
+      // pelin oma kohde (kirjain), jolle kuvasto antaa kuvan: selitteeseen palan nimellä
+      { const RL0 = KG.rlml || req('./rlml.js'), symM = KG.symbols || req('./symbols.js');
+        for (const w of RL0.specNames(e.spec).slice(1)) if (T().ENTITY[w.split('.')[0].toUpperCase()] === undefined && symM.rowImages(RL0.rowFor(doc.tileRules || [], w))) add('img:' + w, e.name); }
     }
     // sijoitetut kohteet (at:): pois, jos juurinimi on decor tai sen sisältävät legendan palat ovat kaikki decor
     const atDecor = new Set(doc.atDecor || []), RL = KG.rlml || req('./rlml.js');
@@ -37,7 +42,7 @@
   }
 
   function scene(doc, o) {
-    const U = R().util, { f, pt, P, seg, smoothD, hatchD, noise, hf, rng, N8 } = U;
+    const U = R().util, { f, pt, P, seg, smoothD, hatchD, noise, hf, rng, N8, h32 } = U;
     const k = CS / o.cellMM, mm = v => v * k;
     const wM = mm(o.wMain), wC = mm(o.wCoast), wT = mm(o.wThin), wS = mm(o.wSea), spS = mm(o.spSea), spY = mm(o.spSym);
     const W = doc.W, H = doc.H, MW = W * CS, MH = H * CS, ship = doc.style === 'ship';
@@ -180,16 +185,44 @@
       const cx = (i + .5) * CS, cy = (j + .5) * CS, [dx, dy] = d, nx = -dy, ny = dx, q = (a, b) => [cx + dx * a + nx * b, cy + dy * a + ny * b];
       return el(P([q(-5, 0), q(5, 0)]) + P([q(1.5, -3.5), q(5.5, 0), q(1.5, 3.5)]), wM);
     }
+    // selitteen mallikuva ja symbolin vienti: avain (door, stairs.up, torch, chest …) pisteeseen (x, y)
+    const sample = (key, x, y) => {
+      if (key.startsWith('letter:')) return letter(key.slice(7), x, y);
+      const fake = (kind, extra) => Object.assign({ kind, symbols: [], dir: null, locked: false }, extra || {});
+      if (key === 'door' || key === 'door.locked') { const r = [x - 7, y - 2.2, 14, 4.4]; return `<rect x="${f(r[0])}" y="${f(r[1])}" width="${f(r[2])}" height="${f(r[3])}" fill="#fff" stroke="#000" stroke-width="${f(wM)}"/>` + (key === 'door.locked' ? `<circle cx="${f(x)}" cy="${f(y - .6)}" r="1.1" fill="#000"/>` : ''); }
+      if (key.startsWith('stairs.') || key === 'hatch' || key === 'ladder') { const g = stairsAt(x, y, key); return g; }
+      if (key === 'exit') return el(P([[x - 5, y], [x + 5, y]]) + P([[x + 1.5, y - 3.5], [x + 5.5, y], [x + 1.5, y + 3.5]]));
+      if (key === 'pattern.moss') { let d = ''; for (const [a, b] of [[-4, 1], [0, -1], [4, 1.5], [-1, 3]]) d += `M${f(x + a - 1.6)} ${f(y + b)}Q${f(x + a)} ${f(y + b - 2.2)} ${f(x + a + 1.6)} ${f(y + b)}`; return el(d, wT); }
+      if (key === 'pattern.runes') return el(P([[x - 3, y - 3], [x - 3, y + 3]]) + P([[x - 3, y - 3], [x - 1, y - 1]]) + P([[x + 1, y - 3], [x + 4, y + 3]]) + P([[x + 4, y - 3], [x + 1, y + 3]]), wT);
+      if (key === 'torch') return shape(`M${f(x)} ${f(y - 5)}Q${f(x + 2.6)} ${f(y - 1)} ${f(x)} ${f(y + 1)}Q${f(x - 2.6)} ${f(y - 1)} ${f(x)} ${f(y - 5)}Z`, wT) + el(seg(x, y + 1, x, y + 5));
+      if (key === 'cannon') return shape(P([[x - 5, y - 2.2], [x + 6, y - 1.4], [x + 6, y + 1.4], [x - 5, y + 2.2]], true)) + `<circle cx="${f(x - 5)}" cy="${f(y)}" r="1.4" fill="#fff" stroke="#000" stroke-width="${f(wM)}"/>`;
+      return S[key] ? S[key](x, y, .9, 0, 0) : '';
+      function stairsAt(x, y, key) { if (key === 'hatch') { const a = 5.5; let d = P([[x - a, y - a], [x + a, y - a], [x + a, y + a], [x - a, y + a]], true); for (const t of [-a / 3, a / 3]) d += P([[x + t, y - a], [x + t, y + a]]) + P([[x - a, y + t], [x + a, y + t]]); return el(d, wT); }
+        if (key === 'ladder') { let d = P([[x - 7, y - 3.5], [x + 7, y - 3.5]]) + P([[x - 7, y + 3.5], [x + 7, y + 3.5]]); for (let t = -5; t <= 5; t += 2.5) d += P([[x + t, y - 3.5], [x + t, y + 3.5]]); return el(d); }
+        let d = ''; for (let n = 0; n < 5; n++) { const a = -6.5 + n * 3, w = key === 'stairs.up' ? 2 + n * 1.1 : 6.5 - n * 1.1; d += P([[x + a, y - w], [x + a, y + w]]); } return el(d, wT); }
+    };
+    // ---- symbolin vienti (Kuvasto): yksi symboli origoon kartan yksiköissä
+    if (o.symbolOnly) { const g = sample(o.symbolOnly, 0, 0); return g ? { body: g, vb: [-10, -10, 20, 20] } : null; }
+    // ---- kuvaston kuvat (vaihe 6): legendin palan tai sijoitetun kohteen rivi, jonka symbol on kuvatiedosto,
+    // korvaa palan symbolit (myös oven, portaat ja poistuman); OVK ovat selitteen avaimet
+    const symM = KG.symbols || req('./symbols.js'), RL = KG.rlml || req('./rlml.js');
+    const SH = symM.sheet(o.images || (doc.file && doc.file.images) || doc.images || {}), OV = {}, OVK = {};
+    for (const e of doc.legend) { const names = RL.specNames(e.spec); for (const n of names.slice(1).concat(names[0])) { const im = symM.rowImages(RL.rowFor(doc.tileRules || [], n)); if (im) { OV[e.ch] = im; OVK['img:' + n] = im; if (cls[e.ch]) for (const k of keysOf(cls[e.ch])) OVK[k] = OVK[k] || im; break; } } }
+    const atImage = root => symM.rowImages(RL.rowFor(doc.tileRules || [], root));
+    for (const a of doc.at || []) if (a.with) { const root = a.with.split('.')[0].toUpperCase(), im = atImage(root), s = T().ENTITY[root]; if (im && s) OVK[s] = OVK[s] || im; }
+    const placeIn = (im, i, j, q) => { const r = rng(h32(i, j, 81 + q)), n = im.density, cx = (i + .5) * CS + (n > 1 ? (r() - .5) * 8 : 0), cy = (j + .5) * CS + (n > 1 ? (r() - .5) * 8 : 0);
+      return SH.place(im.paths[Math.floor(r() * im.paths.length)], cx, cy, .7, im.anchor, { cx, cy, b: (j + 1) * CS - 1 }); };
     const SYM = [], s1 = 1;
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const c = C(i, j), cx = (i + .5) * CS, cy = (j + .5) * CS;
+      { const ov = OV[doc.grid[j][i]]; if (ov) { for (let q = 0; q < ov.density; q++) SYM.push([cy, placeIn(ov, i, j, q)]); continue; } }
       if (c.kind === 'door') SYM.push([cy, door(i, j, c)]);
       if (c.kind === 'stairs') SYM.push([cy, stairs(i, j, c)]);
       if (c.kind === 'exit') SYM.push([cy, exitSym(i, j)]);
       for (const s of c.symbols) { if (s === 'hatch' || s === 'ladder') continue; if (s.startsWith('letter:')) { SYM.push([cy, letter(s.slice(7), cx, cy)]); continue; } if (S[s]) SYM.push([cy + (s === 'torch' ? -100 : 0), S[s](cx, cy, s1, i, j)]); }
       if (c.unknown && !c.symbols.length && doc.grid[j][i] !== ' ') SYM.push([cy, letter(doc.grid[j][i], cx, cy)]);
     }
-    for (const a of doc.at || []) if (a.with) { const root = a.with.split('.')[0].toUpperCase(), s = T().ENTITY[root]; const cx = (a.x + .5) * CS, cy = (a.y + .5) * CS; if (s && S[s]) SYM.push([cy, S[s](cx, cy, s1, a.x, a.y)]); else if (s !== null) SYM.push([cy, letter(root.charAt(0), cx, cy)]); }
+    for (const a of doc.at || []) if (a.with) { const root = a.with.split('.')[0].toUpperCase(), s = T().ENTITY[root]; const cx = (a.x + .5) * CS, cy = (a.y + .5) * CS, im = atImage(root); if (im) { SYM.push([cy, placeIn(im, a.x, a.y, 0)]); continue; } if (s && S[s]) SYM.push([cy, S[s](cx, cy, s1, a.x, a.y)]); else if (s !== null) SYM.push([cy, letter(root.charAt(0), cx, cy)]); }
     SYM.sort((a, b) => a[0] - b[0]).forEach(s => out.push(s[1]));
 
     // ---- nimet: siirtymät (as TO_…) ja nimetyt alueet
@@ -220,27 +253,19 @@
         const y0 = TH + MH + 18, cols = dm.cols, rows = Math.ceil(items.length / cols), cw = MW / cols;
         below += `<rect x="0" y="${f(y0)}" width="${f(MW)}" height="${f(dm.LH)}" fill="#fff" stroke="#000" stroke-width="${f(wC)}"/><rect x="4" y="${f(y0 + 4)}" width="${f(MW - 8)}" height="${f(dm.LH - 8)}" fill="none" stroke="#000" stroke-width="${f(wT)}"/>`;
         below += txt('SELITE', MW / 2, y0 + 9, 8, { gap: 3.5, halo: 0 });
-        const sample = (key, x, y) => {
-          const fake = (kind, extra) => Object.assign({ kind, symbols: [], dir: null, locked: false }, extra || {});
-          if (key === 'door' || key === 'door.locked') { const r = [x - 7, y - 2.2, 14, 4.4]; return `<rect x="${f(r[0])}" y="${f(r[1])}" width="${f(r[2])}" height="${f(r[3])}" fill="#fff" stroke="#000" stroke-width="${f(wM)}"/>` + (key === 'door.locked' ? `<circle cx="${f(x)}" cy="${f(y - .6)}" r="1.1" fill="#000"/>` : ''); }
-          if (key.startsWith('stairs.') || key === 'hatch' || key === 'ladder') { const g = stairsAt(x, y, key); return g; }
-          if (key === 'exit') return el(P([[x - 5, y], [x + 5, y]]) + P([[x + 1.5, y - 3.5], [x + 5.5, y], [x + 1.5, y + 3.5]]));
-          if (key === 'pattern.moss') { let d = ''; for (const [a, b] of [[-4, 1], [0, -1], [4, 1.5], [-1, 3]]) d += `M${f(x + a - 1.6)} ${f(y + b)}Q${f(x + a)} ${f(y + b - 2.2)} ${f(x + a + 1.6)} ${f(y + b)}`; return el(d, wT); }
-          if (key === 'pattern.runes') return el(P([[x - 3, y - 3], [x - 3, y + 3]]) + P([[x - 3, y - 3], [x - 1, y - 1]]) + P([[x + 1, y - 3], [x + 4, y + 3]]) + P([[x + 4, y - 3], [x + 1, y + 3]]), wT);
-          if (key === 'torch') return shape(`M${f(x)} ${f(y - 5)}Q${f(x + 2.6)} ${f(y - 1)} ${f(x)} ${f(y + 1)}Q${f(x - 2.6)} ${f(y - 1)} ${f(x)} ${f(y - 5)}Z`, wT) + el(seg(x, y + 1, x, y + 5));
-          if (key === 'cannon') return shape(P([[x - 5, y - 2.2], [x + 6, y - 1.4], [x + 6, y + 1.4], [x - 5, y + 2.2]], true)) + `<circle cx="${f(x - 5)}" cy="${f(y)}" r="1.4" fill="#fff" stroke="#000" stroke-width="${f(wM)}"/>`;
-          return S[key] ? S[key](x, y, .9, 0, 0) : '';
-          function stairsAt(x, y, key) { if (key === 'hatch') { const a = 5.5; let d = P([[x - a, y - a], [x + a, y - a], [x + a, y + a], [x - a, y + a]], true); for (const t of [-a / 3, a / 3]) d += P([[x + t, y - a], [x + t, y + a]]) + P([[x - a, y + t], [x + a, y + t]]); return el(d, wT); }
-            if (key === 'ladder') { let d = P([[x - 7, y - 3.5], [x + 7, y - 3.5]]) + P([[x - 7, y + 3.5], [x + 7, y + 3.5]]); for (let t = -5; t <= 5; t += 2.5) d += P([[x + t, y - 3.5], [x + t, y + 3.5]]); return el(d); }
-            let d = ''; for (let n = 0; n < 5; n++) { const a = -6.5 + n * 3, w = key === 'stairs.up' ? 2 + n * 1.1 : 6.5 - n * 1.1; d += P([[x + a, y - w], [x + a, y + w]]); } return el(d, wT); }
-        };
-        items.forEach((it, n) => { const c = Math.floor(n / rows), r = n % rows, x = c * cw + 22, y = y0 + 30 + r * LROW; below += sample(it.key, x, y) + txt(it.name, x + 16, y - 3.5, 7, { align: 'l', gap: 2.2, halo: 0 }); });
+        items.forEach((it, n) => { const c = Math.floor(n / rows), r = n % rows, x = c * cw + 22, y = y0 + 30 + r * LROW, im = OVK[it.key]; below += (im ? SH.place(im.paths[0], x, y, .6, im.anchor, { cx: x, cy: y, b: y + 6 }) : sample(it.key, x, y)) + txt(it.name, x + 16, y - 3.5, 7, { align: 'l', gap: 2.2, halo: 0 }); });
       }
     }
-    const body = top.join('') + `<g transform="translate(0 ${TH})">${out.join('\n')}</g>` + below;
+    const body = SH.defs() + top.join('') + `<g transform="translate(0 ${TH})">${out.join('\n')}</g>` + below;
     return { body, VW: dm.VW, VH: dm.VH, MG, oy: TH, k, cellMM: o.cellMM, W, H };
   }
-  const api = { scene, dims, legendEntries };
+  // Kartografin luolan ja laivan symboli omaksi SVG-tiedostokseen (Kuvasto), tai null
+  const SYMBOL_KEYS = ['door', 'door.locked', 'stairs.up', 'stairs.down', 'hatch', 'ladder', 'exit', 'torch', 'cannon', 'chest', 'key', 'gold', 'gem', 'goblet', 'amulet', 'himmeli', 'pillar', 'barrel', 'mast', 'helm', 'crate', 'table', 'anchor', 'crew', 'pattern.moss', 'pattern.runes'];
+  function symbolSvg(key) {
+    const r = scene({ W: 3, H: 3, grid: ['...', '...', '...'], legend: [{ ch: '.', spec: 'FLOOR' }], style: 'cave', vars: {}, at: [], areas: [], rules: [], texts: {}, tileRules: [] }, Object.assign({}, R().DEFAULTS, { cellMM: 5, legend: false, title: false, frame: false, symbolOnly: key }));
+    return r && r.vb ? (KG.symbols || req('./symbols.js')).exportSvg(key, r.body, r.vb) : null;
+  }
+  const api = { scene, dims, legendEntries, keysOf, symbolSvg, SYMBOL_KEYS };
   KG.dungeon = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

@@ -1,6 +1,6 @@
 // Generoitu: node tools/build-sw.js
 // Välimuisti, jolla sovellus toimii ilman verkkoa. Uusi versio otetaan käyttöön seuraavalla avauksella.
-const CACHE = 'kartografi-b87e14e11bc1';
+const CACHE = 'kartografi-67d02bb1afe8';
 const FILES = [
  "./",
  "index.html",

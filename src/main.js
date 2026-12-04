@@ -144,27 +144,51 @@
   const imgSrc = img => img.type === 'png' ? img.data : 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(img.data);
   // palan symbolin rivi: entiteetin nimi, jos laji tulee siitä, muuten tile
   function symKey(e, kind) { const n = KG.rlml.specNames(e.spec); for (const x of n.slice(1)) if (KG.rlml.kindOf(x, doc.tileRules) === kind) return x; return n[0]; }
+  // rivin sisältö ilman pelin omaa riviä: merikartalla laji, luolassa ja laivassa laji ja määreet oletuksista
+  const baseRow = (key, kind, rules) => (!doc.style || doc.style === 'sea') ? { kind: KG.rlml.kindOf(key, rules), opts: [] } : (KG.tiles.lookup(key, rules) || { kind: null, opts: [] });
   function setRowImages(key, kind, im) {
     doc.tileRules = doc.tileRules || []; let row = doc.tileRules.find(r => r.tile === key);
-    if (!row) { if (!im) return; row = { tile: key, kind, opts: [] }; doc.tileRules.push(row); }
+    if (!row) { if (!im) return; const b = baseRow(key, kind, doc.tileRules); row = { tile: key, kind: b.kind || kind || null, opts: b.opts.slice() }; doc.tileRules.push(row); }
     row.opts = KG.symbols.withImages(row.opts, im);
-    if (!im && !row.opts.length && KG.rlml.kindOf(key, doc.tileRules.filter(r => r !== row)) === row.kind) doc.tileRules = doc.tileRules.filter(r => r !== row);
+    if (!im) { const rest = doc.tileRules.filter(r => r !== row), b = baseRow(key, kind, rest); if (b.kind === row.kind && b.opts.join(' ') === row.opts.join(' ')) doc.tileRules = rest; }
     touched(); fillSymbols();
   }
   let symTarget = null;
+  // kuvaston kohteet: { title, key (tyylin rivin nimi), label, kind, svg (Kartografin oma symboli), area }
+  function symbolTargets() {
+    const out = [], seen = new Set(), add = t => { if (!seen.has(t.key)) { seen.add(t.key); out.push(t); } };
+    if (!doc.style || doc.style === 'sea') {
+      const tm = KG.rlml.typeMap(doc);
+      for (const e of doc.legend) { const kind = tm[e.ch]; if (!KG.renderer.SYMBOL_KINDS.includes(kind)) continue;
+        add({ title: e.name, key: symKey(e, kind), label: KG.rlml.TYPE_NAMES[kind] || kind, kind, svg: () => KG.renderer.symbolSvg(kind), area: ['volcano', 'skullcave'].includes(kind) }); }
+      return out;
+    }
+    // luola ja laiva: selitteen avaimet (ovi, portaat, poistuma, symbolit) ja niiden rivit; with-kohteen symboli kuuluu kohteelle
+    const cls = KG.tiles.classMap(doc), N = KG.tiles.NAMES;
+    for (const e of doc.legend) { const c = cls[e.ch]; if (!c) continue;
+      for (const k of KG.dungeon.keysOf(c)) { if (!KG.dungeon.SYMBOL_KEYS.includes(k)) continue;
+        const names = KG.rlml.specNames(e.spec); let key = names[0];
+        for (const w of names.slice(1)) { const r = KG.tiles.lookup(w, doc.tileRules), i = r ? r.opts.indexOf('symbol') : -1; if ((i >= 0 && r.opts[i + 1] === k) || KG.tiles.ENTITY[w.split('.')[0].toUpperCase()] === k) { key = w; break; } }
+        // with-kohteen rivillä ei ole lajia; tilen rivi saa palan lajin
+        add({ title: e.name + (KG.dungeon.keysOf(c).length > 1 ? ' – ' + (N[k] || k) : ''), key, label: N[k] || k, kind: key === names[0] ? c.kind : null, svg: () => KG.dungeon.symbolSvg(k), area: false }); } }
+    // pelin omat kohteet, joilla ei ole Kartografin symbolia: oletuksena kirjain
+    for (const e of doc.legend) { if (!cls[e.ch]) continue;
+      for (const w of KG.rlml.specNames(e.spec).slice(1)) { const root = w.split('.')[0].toUpperCase(); if (KG.tiles.ENTITY[root] !== undefined) continue;
+        add({ title: e.name, key: w, label: 'oma kohde', kind: null, svg: () => KG.dungeon.symbolSvg('letter:' + root.charAt(0)), area: false }); } }
+    for (const root of KG.rlml.atRoots(doc)) { const k = KG.tiles.ENTITY[root];
+      if (k === undefined) { add({ title: root.toLowerCase() + ' (sijoitettu kohde)', key: root, label: 'oma kohde', kind: null, svg: () => KG.dungeon.symbolSvg('letter:' + root.charAt(0)), area: false }); continue; }
+      if (!k || !KG.dungeon.SYMBOL_KEYS.includes(k)) continue;
+      add({ title: (N[k] || k) + ' (sijoitettu kohde)', key: root, label: N[k] || k, kind: null, svg: () => KG.dungeon.symbolSvg(k), area: false }); }
+    return out;
+  }
   function fillSymbols() {
     const box = $('symCards'); box.innerHTML = '';
-    const sea = !doc.style || doc.style === 'sea';
     const hint = $('symHint'); if (!hint.dataset.base) hint.dataset.base = hint.innerHTML;
-    hint.innerHTML = hint.dataset.base + (sea ? '' : ' <b>Kuvasto koskee nyt merikarttoja; luolan ja laivan symbolit tulevat myöhemmin.</b>') + (inProject() ? ` <b>Projektitilassa kuvat tallentuvat heti projektin kansioon kuvat/, ja tyylin rivit tallentuvat paperityyliin${proj.cur.style && proj.cur.style.file ? ' ' + proj.cur.style.file : ''} Tallenna projektiin -painikkeella.</b>` : '');
-    if (!sea) return;
-    const tm = KG.rlml.typeMap(doc), seen = new Set();
-    for (const e of doc.legend) {
-      const kind = tm[e.ch]; if (!KG.renderer.SYMBOL_KINDS.includes(kind)) continue;
-      const key = symKey(e, kind); if (seen.has(key)) continue; seen.add(key);
-      const im = KG.symbols.rowImages((doc.tileRules || []).find(r => r.tile === key)), card = document.createElement('div'); card.className = 'symcard';
-      const pics = im ? im.paths.slice(0, 2).map(p => KG.symbols.find(images, p)).filter(Boolean).map(imgSrc) : [imgSrc({ type: 'svg', data: KG.renderer.symbolSvg(kind) })];
-      card.innerHTML = `<h5>${e.name.replace(/</g, '&lt;')}</h5><div class="tile">${key} · ${KG.rlml.TYPE_NAMES[kind] || kind}</div>
+    hint.innerHTML = hint.dataset.base + (inProject() ? ` <b>Projektitilassa kuvat tallentuvat heti projektin kansioon kuvat/, ja tyylin rivit tallentuvat paperityyliin${proj.cur.style && proj.cur.style.file ? ' ' + proj.cur.style.file : ''} Tallenna projektiin -painikkeella.</b>` : '');
+    for (const t of symbolTargets()) {
+      const { key, kind } = t, im = KG.symbols.rowImages((doc.tileRules || []).find(r => r.tile === key)), card = document.createElement('div'); card.className = 'symcard';
+      const pics = im ? im.paths.slice(0, 2).map(p => KG.symbols.find(images, p)).filter(Boolean).map(imgSrc) : [imgSrc({ type: 'svg', data: t.svg() })];
+      card.innerHTML = `<h5>${t.title.replace(/</g, '&lt;')}</h5><div class="tile">${key} · ${t.label}</div>
         <div class="pv">${pics.map(u => `<img alt="" src="${u}">`).join('')}</div>
         ${im ? `<div class="own">Oma kuva: ${im.paths.map(p => p.split('/').pop()).join(', ')}</div>` : '<div class="tile">Kartografin oma symboli</div>'}
         <div class="row"><button data-a="export">Vie SVG</button><button data-a="load">Lataa kuva…</button><button data-a="reset"${im ? '' : ' disabled'}>Palauta oletus</button></div>
@@ -172,22 +196,23 @@
           <label>Koko <select data-a="scale"${im ? '' : ' disabled'}><option value="fixed">ruutu</option><option value="area">alueen mukaan</option></select></label>
           <label>Tiheys <select data-a="density"${im ? '' : ' disabled'}><option>1</option><option>2</option><option>3</option><option>4</option></select></label></div>`;
       if (im) { card.querySelector('[data-a=anchor]').value = im.anchor === 'center' ? 'center' : 'bottom'; card.querySelector('[data-a=scale]').value = im.scale; card.querySelector('[data-a=density]').value = String(im.density); }
+      if (doc.style && doc.style !== 'sea') card.querySelector('[data-a=scale]').closest('label').hidden = true;
       card.querySelector('[data-a=export]').onclick = () => {
         const own = im && KG.symbols.find(images, im.paths[0]);
         if (own) download(im.paths[0].split('/').pop(), own.type === 'png' ? dataBlob(own.data) : own.data, own.type === 'png' ? 'image/png' : 'image/svg+xml');
-        else download(kind + '.svg', KG.renderer.symbolSvg(kind), 'image/svg+xml');
+        else download(t.label.replace(/[^a-z0-9äöå._-]+/gi, '-').toLowerCase() + '.svg', t.svg(), 'image/svg+xml');
       };
-      card.querySelector('[data-a=load]').onclick = () => { symTarget = { key, kind, im }; $('symFile').click(); };
-      card.querySelector('[data-a=reset]').onclick = () => { setRowImages(key, kind, null); status(`${e.name}: Kartografin oma symboli palautettiin`); };
+      card.querySelector('[data-a=load]').onclick = () => { symTarget = { key, kind, im, area: t.area }; $('symFile').click(); };
+      card.querySelector('[data-a=reset]').onclick = () => { setRowImages(key, kind, null); status(`${t.title}: Kartografin oma symboli palautettiin`); };
       for (const a of ['anchor', 'scale', 'density']) card.querySelector(`[data-a=${a}]`).onchange = ev => { const v = ev.target.value; setRowImages(key, kind, Object.assign({}, im, { [a]: a === 'density' ? +v : v })); };
       box.appendChild(card);
     }
-    if (!box.children.length) box.innerHTML = '<p class="hint">Kartan selitteessä ei ole symbolillisia paloja (metsä, vuori, tulivuori, kraken …).</p>';
+    if (!box.children.length) box.innerHTML = '<p class="hint">Kartan selitteessä ei ole symbolillisia paloja.</p>';
   }
   $('symFile').onchange = async ev => { const fls = [...ev.target.files]; ev.target.value = ''; if (!fls.length || !symTarget) return;
     try { const paths = []; for (const f of fls) paths.push(await addImage(f)); saveImages();
       if (inProject()) for (const p of paths) if (!(await projImage(p))) return;
-      const { key, kind, im } = symTarget, area = ['volcano', 'skullcave'].includes(kind);
+      const { key, kind, im, area } = symTarget;
       setRowImages(key, kind, { paths, anchor: im ? im.anchor : 'bottom', scale: im ? im.scale : (area ? 'area' : 'fixed'), density: im ? im.density : 1 });
       status(`${key}: ${fls.length > 1 ? fls.length + ' kuvaa' : 'kuva'} käytössä`);
     } catch (er) { status(er.message); } };

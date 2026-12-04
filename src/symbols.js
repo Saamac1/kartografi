@@ -66,13 +66,25 @@
     return null;
   }
   const isImagePath = v => /\.(svg|png)$/i.test(String(v));
+  // `symbol`-määreen jälkeen voi olla sisäänrakennetun symbolin nimi (torch, chest …) ja kuvat:
+  // `symbol torch kuvat/soihtu.svg`; kuvat voittavat nimen, ja nimi jää, kun kuvat poistetaan
+  const MODS = ['anchor', 'scale', 'density', 'rough', 'straight', 'thin', 'pattern', 'locked', 'up', 'down', 'decor', 'symbol'];
+  const isBuiltin = v => /^[a-z][a-z0-9_.-]*$/.test(String(v)) && !MODS.includes(v) && !isImagePath(v);
+  // `symbol`-määreen arvot kohdasta i alkaen: { builtin, paths, next }
+  function symbolArgs(o, i) {
+    let j = i + 1, builtin = null; const paths = [];
+    if (o[j] === 'builtin' && isBuiltin(o[j + 1])) { builtin = o[j + 1]; j += 2; }
+    else if (isBuiltin(o[j])) builtin = o[j++];
+    while (j < o.length && isImagePath(o[j])) paths.push(o[j++]);
+    return { builtin, paths, next: j };
+  }
 
   // tyylin rivin kuvat ja sijoitus: { paths, anchor, scale, density } tai null
   function rowImages(row) {
     if (!row || !row.opts) return null;
     const o = row.opts, paths = [], out = { paths, anchor: 'bottom', scale: 'fixed', density: 1 };
     for (let i = 0; i < o.length; i++) {
-      if (o[i] === 'symbol') { while (i + 1 < o.length && isImagePath(o[i + 1])) paths.push(o[++i]); if (i + 1 < o.length && /^builtin$/i.test(o[i + 1])) i += 2; }
+      if (o[i] === 'symbol') { const a = symbolArgs(o, i); paths.push(...a.paths); i = a.next - 1; }
       else if (o[i] === 'anchor' && o[i + 1]) out.anchor = o[++i];
       else if (o[i] === 'scale' && o[i + 1]) out.scale = o[++i];
       else if (o[i] === 'density' && o[i + 1]) out.density = Math.max(1, Math.min(4, parseInt(o[++i], 10) || 1));
@@ -81,14 +93,14 @@
   }
   // määreet takaisin riviksi (kuvat, anchor, scale, density), muut määreet säilyvät
   function withImages(opts, im) {
-    const o = (opts || []).slice(), rest = [];
+    const o = (opts || []).slice(), rest = []; let builtin = null;
     for (let i = 0; i < o.length; i++) {
-      if (o[i] === 'symbol') { while (i + 1 < o.length && isImagePath(o[i + 1])) i++; continue; }
+      if (o[i] === 'symbol') { const a = symbolArgs(o, i); builtin = builtin || a.builtin; i = a.next - 1; continue; }
       if (['anchor', 'scale', 'density'].includes(o[i])) { i++; continue; }
       rest.push(o[i]);
     }
-    if (!im || !im.paths.length) return rest;
-    rest.push('symbol', ...im.paths);
+    if (!im || !im.paths.length) { if (builtin) rest.push('symbol', builtin); return rest; }
+    rest.push('symbol', ...(builtin ? [builtin] : []), ...im.paths);
     if (im.anchor && im.anchor !== 'bottom') rest.push('anchor', im.anchor);
     if (im.scale && im.scale !== 'fixed') rest.push('scale', im.scale);
     if (im.density && im.density > 1) rest.push('density', String(im.density));
@@ -102,8 +114,11 @@
     const ids = new Map(), defs = [];
     return {
       // kuvan merkintä: kiinnityskohta (x, b), koko s (1 = luonnollinen)
-      place(path, x, b, s, anchor) {
+      // cell = { cx, cy, b }: luolan ja laivan ruutu; Kartografin viety symboli ja keskikohta osuvat
+      // ruudun keskelle, muu kuva alareunaan
+      place(path, x, b, s, anchor, cell) {
         const img = find(images, path); const I = info(img); if (!I) return '';
+        if (cell) { if (I.units === 'map' || anchor === 'center') { x = cell.cx; b = cell.cy; } else { x = cell.cx; b = cell.b; } }
         let id = ids.get(path);
         if (!id) { id = 'kgimg' + (idn++).toString(36); ids.set(path, id);
           if (I.type === 'svg') defs.push(`<symbol id="${id}" viewBox="${I.vb.join(' ')}" overflow="visible">${I.inner}</symbol>`); }
@@ -127,7 +142,7 @@
     return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.join(' ')}" width="${vb[2] * 4}" height="${vb[3] * 4}" data-rlml-kind="${kind}" data-rlml-units="map" data-rlml-anchor-x="0" data-rlml-anchor-y="0">\n<!-- Kartografin symboli ${kind}. Kiinnityskohta on origossa (0, 0), ja ruutu on 16 yksikköä. Muokkaa ja tuo takaisin Kuvasto-välilehdellä. -->\n${body}\n</svg>\n`;
   }
 
-  const api = { HEIGHT, sanitizeSvg, svgInfo, pngInfo, info, find, isImagePath, rowImages, withImages, sheet, exportSvg };
+  const api = { HEIGHT, isBuiltin, symbolArgs, sanitizeSvg, svgInfo, pngInfo, info, find, isImagePath, rowImages, withImages, sheet, exportSvg };
   KG.symbols = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

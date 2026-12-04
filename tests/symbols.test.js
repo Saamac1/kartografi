@@ -82,3 +82,62 @@ test('tyylin rivin kuvat ja määreet edestakaisin', () => {
   assert.deepStrictEqual(sym.withImages(opts, null), ['floor']);
   assert.deepStrictEqual(sym.withImages(['floor'], { paths: ['c.svg'], anchor: 'bottom', scale: 'area', density: 1 }), ['floor', 'symbol', 'c.svg', 'scale', 'area']);
 });
+
+test('rivin sisäänrakennettu symboli säilyy kuvien rinnalla', () => {
+  const im = { paths: ['kuvat/soihtu.svg'], anchor: 'bottom', scale: 'fixed', density: 1 };
+  const withImg = sym.withImages(['solid', 'rough', 'symbol', 'torch'], im);
+  assert.deepStrictEqual(withImg, ['solid', 'rough', 'symbol', 'torch', 'kuvat/soihtu.svg']);
+  assert.deepStrictEqual(sym.rowImages({ opts: withImg }).paths, ['kuvat/soihtu.svg']);
+  assert.deepStrictEqual(sym.withImages(withImg, null), ['solid', 'rough', 'symbol', 'torch']);
+  assert.deepStrictEqual(sym.rowImages({ opts: ['symbol', 'builtin', 'volcano', 'a.svg', 'scale', 'area'] }), { paths: ['a.svg'], anchor: 'bottom', scale: 'area', density: 1 });
+});
+
+// ---- luola ja laiva
+const dungeon = require('../src/dungeon.js');
+const CAVE = `map LUOLA size 7x5
+
+\`\`\`
+#######
+#.c.D.#
+#..k..#
+#.....#
+#######
+\`\`\`
+
+legend:
+- # WALL
+- . FLOOR
+- c FLOOR with CHEST
+- k FLOOR with KEY
+- D DOOR
+
+at:
+- 5,3 with BARREL
+`;
+const cave = (rows, images) => { const d = rlml.parse(CAVE); d.style = 'cave'; d.tileRules = rows; d.images = images; return d; };
+const OPTS = Object.assign({}, renderer.DEFAULTS, { cellMM: 5 });
+
+test('luolan ja laivan symbolit viedään ja palaavat kuvina', () => {
+  for (const k of dungeon.SYMBOL_KEYS) { const svg = dungeon.symbolSvg(k); assert.ok(svg, k); assert.match(svg, /data-rlml-units="map"/); assert.strictEqual(sym.svgInfo(svg).ax, 0); }
+  assert.strictEqual(dungeon.symbolSvg('lava'), null);
+  const arkku = dungeon.symbolSvg('chest');
+  const base = dungeon.scene(cave([], {}), OPTS).body;
+  const d = cave([{ tile: 'CHEST', kind: null, opts: ['symbol', 'chest', 'kuvat/arkku.svg'] }, { tile: 'DOOR', kind: 'door', opts: ['symbol', 'kuvat/ovi.png'] }, { tile: 'BARREL', kind: null, opts: ['symbol', 'barrel', 'kuvat/tynnyri.svg'] }],
+    { 'kuvat/arkku.svg': { type: 'svg', data: arkku }, 'kuvat/ovi.png': { type: 'png', data: PNG }, 'kuvat/tynnyri.svg': { type: 'svg', data: '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>' } });
+  const body = dungeon.scene(d, OPTS).body;
+  assert.notStrictEqual(body, base);
+  // arkku ruudussa ja selitteessä, tynnyri sijoitettuna ja selitteessä; ovi PNG:nä ruudussa ja selitteessä
+  assert.strictEqual((body.match(/<use href="#kgimg/g) || []).length, 4, body.slice(0, 300));
+  assert.strictEqual((body.match(/<image href="data:image\/png/g) || []).length, 2);
+  assert.match(body, /^<defs><symbol id="kgimg/);
+});
+
+test('pelin oma kohde (kirjain) saa kuvan ruutuun ja selitteeseen', () => {
+  const d = cave([{ tile: 'RAT', kind: null, opts: ['symbol', 'kuvat/rotta.svg'] }], { 'kuvat/rotta.svg': { type: 'svg', data: '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>' } });
+  d.legend.push({ ch: 'r', spec: 'FLOOR with RAT', name: 'rat' }); d.grid[3] = '#.r...#';
+  assert.match(dungeon.symbolSvg('letter:R'), /<path/);
+  const items = dungeon.legendEntries(d, require('../src/tiles.js').classMap(d));
+  assert.ok(items.some(it => it.key === 'img:RAT' && it.name === 'rat'), JSON.stringify(items));
+  const body = dungeon.scene(d, OPTS).body;
+  assert.strictEqual((body.match(/<use href="#kgimg/g) || []).length, 2);
+});
