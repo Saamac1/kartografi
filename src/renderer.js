@@ -47,7 +47,58 @@
   function ngon(x, y, r, n, rot) { const p = []; for (let i = 0; i < n; i++) { const a = (rot || 0) + i / n * Math.PI * 2; p.push([x + Math.cos(a) * r, y + Math.sin(a) * r]); } return p; }
   const N8 = [[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 
-  const DEFAULTS = { cellMM: 5, wMain: .3, wCoast: .6, wThin: .15, wSea: .18, spSea: .55, spSym: .45, legend: true, compass: true, title: true, frame: true };
+  const DEFAULTS = { cellMM: 5, wMain: .3, wCoast: .6, wThin: .15, wSea: .18, spSea: .55, spSym: .45, legend: true, compass: true, title: true, frame: true, contours: false };
+
+  // ---- korkeus (vaihe 4): generoinnin antamat ruutujen korkeudet, muuten tilen lajista
+  // samoin kuin RLML:n vakiokirjaston tilekorkeudet (STD 10.3)
+  const KIND_H = { water: -1, kraken: -1, hill: 2, mountain: 5, fell: 3, stones: 1, cliff: 3 };
+  function heightOf(doc, T) {
+    if (doc.heights && doc.heights.length === doc.W * doc.H) return (i, j) => doc.heights[j * doc.W + i];
+    return (i, j) => KIND_H[T[j][i]] || 0;
+  }
+  // tasa-arvokäyrät ruutujen keskipisteistä (marching squares): silmukat ja avoimet ketjut
+  const ISO = { 1: ['LB'], 2: ['BR'], 3: ['LR'], 4: ['TR'], 5: ['LT', 'BR'], 6: ['TB'], 7: ['LT'], 8: ['LT'], 9: ['TB'], 10: ['TR', 'LB'], 11: ['TR'], 12: ['LR'], 13: ['BR'], 14: ['LB'] };
+  function isoLines(W, H, inside) {
+    const segs = [];
+    for (let j = -1; j < H; j++) for (let i = -1; i < W; i++) {
+      const c = (inside(i, j) ? 8 : 0) | (inside(i + 1, j) ? 4 : 0) | (inside(i + 1, j + 1) ? 2 : 0) | (inside(i, j + 1) ? 1 : 0); if (!ISO[c]) continue;
+      const E = { T: [(i + 1) * CS, (j + .5) * CS], B: [(i + 1) * CS, (j + 1.5) * CS], L: [(i + .5) * CS, (j + 1) * CS], R: [(i + 1.5) * CS, (j + 1) * CS] };
+      for (const sg of ISO[c]) segs.push([E[sg[0]], E[sg[1]]]);
+    }
+    const key = p => p[0] + ',' + p[1], adj = {}; segs.forEach((sg, n) => { for (const p of sg) (adj[key(p)] = adj[key(p)] || []).push(n); });
+    const used = new Set(), lines = [];
+    for (let n = 0; n < segs.length; n++) {
+      if (used.has(n)) continue; used.add(n); const lp = [segs[n][0], segs[n][1]]; let cur = segs[n][1], closed = false;
+      for (;;) { const nx = (adj[key(cur)] || []).find(m => !used.has(m)); if (nx === undefined) break; used.add(nx); const sg = segs[nx]; cur = key(sg[0]) === key(cur) ? sg[1] : sg[0]; if (key(cur) === key(lp[0])) { closed = true; break; } lp.push(cur); }
+      lines.push({ p: lp, closed });
+    }
+    return lines;
+  }
+  // korkeuskäyrät maalle: jokainen kokonainen taso 1, 2, … ohuena viivana, joka viides paksumpana
+  function contourPaths(doc, T, w) {
+    const W = doc.W, H = doc.H, h = heightOf(doc, T); let top = 0;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) top = Math.max(top, h(i, j));
+    const out = [];
+    for (let L = 1; L <= Math.min(top, 60); L++) {
+      const inside = (i, j) => i >= 0 && j >= 0 && i < W && j < H && h(i, j) >= L;
+      const d = isoLines(W, H, inside).map(l => P(chaikin(l.p, 2, l.closed), l.closed)).join('');
+      if (d) out.push(`<path class="contour" d="${d}" fill="none" stroke="#000" stroke-width="${f(L % 5 ? w : w * 2)}"/>`);
+    }
+    return out.join('');
+  }
+  // skooppi: generaattorin paikallinen kenttä harmaan sävyinä tai alue punaisena kartan päällä
+  function scopeLayer(doc) {
+    const s = doc.scope; if (!s) return '';
+    const W = doc.W, H = doc.H, rects = [];
+    if (s.kind === 'field' && s.values && s.values.length === W * H) {
+      for (let j = 0; j < H; j++) { let i = 0;
+        while (i < W) { const q = Math.floor(s.values[j * W + i] * 5 / 65536); let e = i + 1; while (e < W && Math.floor(s.values[j * W + e] * 5 / 65536) === q) e++;
+          if (q > 0) rects.push(`<rect x="${i * CS}" y="${j * CS}" width="${(e - i) * CS}" height="${CS}" fill="#000" fill-opacity="${f(q * .14)}"/>`); i = e; } }
+    } else if (s.kind === 'area' && s.cells) {
+      for (const [i, j] of s.cells) rects.push(`<rect x="${i * CS}" y="${j * CS}" width="${CS}" height="${CS}" fill="#d0202a" fill-opacity=".4"/>`);
+    }
+    return rects.length ? `<g class="scope">${rects.join('')}</g>` : '';
+  }
 
   function scene(doc, opts) {
     if (doc.style && doc.style !== 'sea') { const dg = KG.dungeon || (typeof require !== 'undefined' && require('./dungeon.js')); return dg.scene(doc, Object.assign({}, DEFAULTS, opts || {})); }
@@ -126,6 +177,8 @@
       out.push(el(d, wS)); }
     // kaikki rantasilmukat yhtenä polkuna: even-odd jättää järvet (ja niiden saaret) reiäksi, joten vesiviivoitus näkyy
     out.push(`<path d="${loops.map(lp => P(lp, true)).join('')}" fill="#fff" fill-rule="evenodd" stroke="#000" stroke-width="${f(wC)}"/>`);
+    // korkeuskäyrät valinnaisina, symbolien alle (oletus pois)
+    if (o.contours) out.push(contourPaths(doc, T, wT));
 
     // ---- joet: puu suulta latvoille, haarat pehmeinä käyrinä
     { const RC = {}, rk = (i, j) => i + ',' + j;
@@ -444,6 +497,7 @@
       labelsOut.push(txt(text, best.cx, best.cy - size / 2, size, { gap }));
     }
     out.push(...outlines, ...labelsOut);
+    if (o.scope !== false) out.push(scopeLayer(doc));
 
     // ---- kompassiruusu
     if (CP) { const { x: cx, y: cy, r } = CP; let g = `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(r * .75)}" fill="#fff" stroke="#000" stroke-width="${f(wM)}"/><circle cx="${f(cx)}" cy="${f(cy)}" r="${f(r * .66)}" fill="none" stroke="#000" stroke-width="${f(wT)}"/>`;

@@ -257,3 +257,9 @@ button.primary { font-weight: 600; }
 .symcard .pv img { max-height: 80px; max-width: 46%; }
 .symcard .row { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: 4px 0; font-size: 12px; }
 .symcard .own { font-size: 11px; color: #2a6a2a; }
+
+/* RLML-generaattorin nupit (vaihe 4) */
+.rgbox { margin-top: .4em; }
+.knobs { display: grid; grid-template-columns: auto 1fr 3.5em; gap: .2em .5em; align-items: center; margin: .3em 0; }
+.knobs input[type=range] { width: 100%; }
+.knobs output { font-variant-numeric: tabular-nums; text-align: right; }

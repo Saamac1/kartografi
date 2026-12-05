@@ -231,6 +231,17 @@
     while (file.preamble.length && !file.preamble[0].trim()) file.preamble.shift();
     return file;
   }
+  // at:-rivin osat missä järjestyksessä tahansa (D 8.9): `height N`, `with KOHDE`, `as NIMIÖ`;
+  // rivi, jolla ei ole niistä yhtäkään, ei ole kohde
+  function atWords(x, y, rest) {
+    const a = { x, y }, w = String(rest).trim().split(/\s+/);
+    for (let i = 0; i < w.length; i++) {
+      const k = w[i].toLowerCase();
+      if ((k === 'with' || k === 'as') && w[i + 1] && !(k in a)) a[k] = w[++i];
+      else if (k === 'height' && /^-?\d+$/.test(w[i + 1] || '')) a.height = +w[++i];
+    }
+    return a.with || a.as || a.height != null ? a : null;
+  }
   // at:- ja vars:-osioista luetaan tiedot piirtoa varten; teksti säilyy raw-lohkona
   function parseKnownRaw(m, head, lines, i) {
     const h = head.trim().toLowerCase();
@@ -238,7 +249,7 @@
       const t = lines[k].trim(); if (!t) { if (k + 1 < lines.length && lines[k + 1].trim().startsWith('-')) continue; break; }
       if (!t.startsWith('-')) break;
       const b = t.slice(1).trim(); let mm;
-      if (h === 'at:' && (mm = b.match(/^(\d+)\s*,\s*(\d+)\s+(as|with)\s+(\S+)/i))) m.at.push({ x: +mm[1], y: +mm[2], [mm[3].toLowerCase()]: mm[4] });
+      if (h === 'at:' && (mm = b.match(/^(\d+)\s*,\s*(\d+)\s+(.*)$/))) { const a = atWords(+mm[1], +mm[2], mm[3]); if (a) m.at.push(a); }
       else if (h === 'vars:' && (mm = b.match(/^(\S+)\s+(.+)$/))) m.vars[mm[1]] = mm[2];
     }
   }
@@ -326,7 +337,7 @@
   const glyphFor = (rows, name) => { const parts = String(name).split('.'); for (let n = parts.length; n > 0; n--) { const k = parts.slice(0, n).join('.'); const r = rows.find(g => g.tile === k); if (r) return r; } return null; };
   // at:-rivien sijoitettujen kohteiden juurinimet (with CREW.MATE → CREW)
   const atRoots = m => [...new Set((m.at || []).filter(a => a.with).map(a => a.with.split('.')[0].toUpperCase()))];
-  const specNames = spec => { const tk = String(spec).split(/\s+/), out = [tk[0]]; for (let i = 1; i < tk.length; i++) if (tk[i].toLowerCase() === 'with') { for (i++; i < tk.length && !/^(as|wire|with)$/i.test(tk[i]); i++) if (/^[A-Z]/.test(tk[i])) out.push(tk[i]); i--; } return out; };
+  const specNames = spec => { const tk = String(spec).split(/\s+/), out = [tk[0]]; for (let i = 1; i < tk.length; i++) if (tk[i].toLowerCase() === 'with') { for (i++; i < tk.length && !/^(as|wire|with|height)$/i.test(tk[i]); i++) if (/^[A-Z]/.test(tk[i])) out.push(tk[i]); i--; } return out; };
   function applyStyle(file, st) {
     for (const m of file.maps) {
       const th = st.themes[m.name] || st.themes.default; if (th) { m.style = th; m.styleSet = true; }
@@ -366,7 +377,7 @@
   // lehtikohtaisen alueen nimi kootussa kartassa: LEHTI.ALUE (B10.LAHDE)
   const sheetOfArea = (at, name) => { const i = name.indexOf('.'); if (i < 0) return null; const p = parseSheetId(name.slice(0, i)); return p && p.c < at.cols && p.r < at.rows ? { id: name.slice(0, i), local: name.slice(i + 1), c: p.c, r: p.r } : null; };
   const atLine = /^-\s*(\d+)\s*,\s*(\d+)(\s+.*)?$/;
-  const atRowsToAt = rows => rows.map(r => { const mm = /\b(as|with)\s+(\S+)/i.exec(r.rest || ''); return mm ? { x: r.x, y: r.y, [mm[1].toLowerCase()]: mm[2] } : null; }).filter(Boolean);
+  const atRowsToAt = rows => rows.map(r => atWords(r.x, r.y, r.rest || '')).filter(Boolean);
   function freeChar(used, pref) { for (const c of (pref || '') + '~.,#TDYnrXKCshRSV:;=+*o0123456789abcdefgijklmpqtuvwxyzABEFGHIJLMNOPQUWZ') if (!used.has(c)) return c; return null; }
   function atlasFillChar(A) {
     const at = A.atlas; if (!at.fill) return fillChar(A);

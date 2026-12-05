@@ -90,13 +90,19 @@
           <label>Korkeus <input id="newH" type="number" min="8" max="1000" value="44"></label>
         </div>
         <div class="row">
-          <label>Sisältö <select id="newFill"><option value="gen">generoitu</option><option value="blank">tyhjä</option></select></label>
+          <label>Sisältö <select id="newFill"><option value="gen">generoitu</option><option value="rlml">RLML-generaattori</option><option value="blank">tyhjä</option></select></label>
           <label id="seedLbl">Siemen <input id="inSeed" type="number" value="7"></label><button id="btnRnd" title="Arvo siemen">🎲</button>
         </div>
         <div class="row">
           <button id="btnAddMap" class="primary" title="Lisää uusi kartta tähän kartastoon">Lisää kartastoon</button>
           <button id="btnReplaceMap" title="Korvaa valittu kartta uudella (tunnus ja otsikko säilyvät)">Korvaa valittu</button>
           <button id="btnNewAtlas" title="Aloita uusi kartasto, jossa on vain tämä kartta">Aloita uusi kartasto</button>
+        </div>
+        <div id="rgBox" class="rgbox" hidden>
+          <div class="row"><label>Generaattori <select id="rgName"></select></label></div>
+          <div id="rgKnobs" class="knobs"></div>
+          <div class="row"><label title="Generaattorin paikallinen kenttä tai alue kartan päällä">Näytä kartalla <select id="rgScope"><option value="">–</option></select></label></div>
+          <p class="hint" id="rgInfo"></p>
         </div>
         <p class="hint" id="newHint"></p>
       </section>
@@ -167,6 +173,7 @@
         <label><input id="optTitle" type="checkbox" checked> Otsikko</label>
         <label><input id="optFrame" type="checkbox" checked> Kehys</label>
         <label title="Luola- ja laivakartoissa lattialle ohut ruudukko"><input id="optGrid" type="checkbox"> Ruudukko lattialle</label>
+        <label title="Merikartan maalle korkeuskäyrät: generoidun kartan korkeuksista tai kukkuloiden ja vuorten lajista"><input id="optContours" type="checkbox"> Korkeuskäyrät</label>
       </fieldset>
       <fieldset>
         <legend>Selitteessä</legend>
@@ -231,6 +238,7 @@
       <h4>Kartasto</h4>
       <p>Kartasto on joukko karttoja (esimerkiksi pelin merikartta, laivan kannet ja luolat) sekä niiden yhteinen paperityyli ja nimet. <b>Avaa…</b> lukee kartaston RLML-tiedostot (valitse kaikki kerralla), <b>Tallenna</b> tallentaa ne, ja <b>Esimerkki</b> avaa valmiin kartaston.</p>
       <p><b>Uusi kartta</b>: valitse laji (merikartta, luola tai laiva), koko ja sisältö (generoitu tai tyhjä). <b>Lisää kartastoon</b> tuo kartan nykyiseen kartastoon, <b>Korvaa valittu</b> vaihtaa valitun kartan sisällön ja <b>Aloita uusi kartasto</b> aloittaa alusta pelkällä tällä kartalla. Kartan laji määrää piirtotavan, joten sitä ei valita erikseen. Korvaavat toiminnot voi perua yläpalkin <b>Palauta edellinen</b> -painikkeella.</p>
+      <p><b>RLML-generaattori</b> (Sisältö): RLML:n vakiokirjaston maastot ja koko maailma (<code>WORLD</code>, 256 × 120). Generaattorin nupit ovat liukusäätimiä, ja nupin tai siemenen muutos generoi valitun kartan uudelleen. <b>Näytä kartalla</b> näyttää generaattorin kentän harmaan sävyinä tai alueen punaisena esikatselussa. Maailman voi jakaa karttalehdiksi kuten minkä tahansa kartan. RLML-generointi toimii, kun Kartografi avataan verkko-osoitteesta (ei tiedostona). <b>Korkeuskäyrät</b> (Tulostus, Mukaan) piirtää maalle korkeuskäyrät generoidun kartan korkeuksista tai kukkuloiden ja vuorten lajista. Valinta on oletuksena pois päältä ja muistetaan.</p>
       <p><b>Kartat</b>-kohdan kortista valitaan muokattava kartta (kaksoisnapsautus avaa muokkauksen). <b>Valittu kartta</b>: tunnus, otsikko, koko ja poisto.</p>
       <h4>Karttalehdet</h4>
       <p>Ison kartan voi tallentaa karttalehtinä: <b>Karttalehdet</b>-kohdassa annetaan lehden koko, ja <b>Jaa karttalehdiksi</b> tekee kartasta atlaksen. Jokainen lehti on oma RLML-kartta (<code>MAAILMA.A01</code>, <code>MAAILMA.B10</code>; kirjain on sarake ja numero rivi). Editori näyttää lehtien rajat ja tunnukset, ja tilarivi näyttää lehden ja sijainnin lehdellä. Lehdet tallennetaan joko yhteen tiedostoon tai kukin omaansa (<code>maailma-A01.rlml.md</code> …); kokonaan täyttöä olevat lehdet jätetään pois. Lehtikohtaiset alueet näkyvät nimellä <code>A01.NIMI</code>, ja lehtirajan ylittävät alueet kuuluvat atlakselle.</p>
@@ -273,6 +281,7 @@
 <script src="src/editor.js"></script>
 <script src="src/examples.js"></script>
 <script src="src/project.js"></script>
+<script src="src/rlmlwasm.js"></script>
 <script src="src/main.js"></script>
 </body>
 </html>

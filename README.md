@@ -458,10 +458,38 @@ src/generator.js    satunnainen saaristo ja luolasto
 src/print.js        arkki- ja lehtijako, tulostus-HTML
 src/editor.js       ruudukkoeditori
 src/project.js      projektitila: kartan lohkon muokkaus rivitarkasti ja rlml-palvelimen rajapinta
+src/rlmlwasm.js     RLML:n generointi wasmilla (vendor/rlml/)
 src/main.js         kytkennät
 tests/              yksikkötestit (node --test)
 examples/           esimerkkikartat (merikartta, pelin neljä karttaa)
 ```
+
+## RLML-generaattori
+
+Uusi kartta -osion Sisältö-valinnan **RLML-generaattori** ajaa RLML:n
+vakiokirjaston generaattorit RLML:n omalla moottorilla (wasm):
+- yksittäiset maastot (saaristo, taiga, tuhkaerämaa, aavikko, suo ja lehtimetsä)
+- koko maailma `WORLD` (256 × 120).
+
+Generaattorin parametrit ovat nuppeja, ja nupin tai siemenen muutos generoi
+valitun kartan uudelleen. **Näytä kartalla** näyttää generaattorin
+paikallisen kentän tai alueen esikatselussa (skooppi), ja tietorivi kertoo
+yritykset, hylkäykset ja ajan. Generoidun maailman voi jakaa karttalehdiksi.
+
+Moduuli on hakemistossa `vendor/rlml/`. Se päivitetään RLML:n reposta:
+
+```
+node tools/build-rlml.js ../rlml    # wasm (wasm-bindgen --target web) ja lib/
+node tools/build-sw.js
+```
+
+Selain lataa wasm-moduulin vain verkko-osoitteesta (GitHub Pages, `rlml
+mapeditor` tai `python3 -m http.server`), ei `file://`-osoitteesta.
+
+**Korkeuskäyrät** (Tulostus → Mukaan) piirtää maalle korkeuskäyrät.
+Generoidulla kartalla korkeudet tulevat RLML:stä, ja muulla kartalla ne
+lasketaan lajista: kukkula 2, vuori 5, tunturi 3. Valinta on oletuksena pois
+päältä, ja selain muistaa sen.
 
 ## Testit
 
@@ -476,5 +504,6 @@ paketteja. Käyttöliittymätestit (`tests/ui/`) avaavat `index.html`:n headless
 Chromessa ja tarkistavat välilehdet, mobiiliasettelun, esikatselun kursorin
 seuraamisen ja kelluvan paneelin. Ne vaativat ensin `npm install`, joka
 asentaa Puppeteerin ja lataa selaimen (`allowScripts` sallii Puppeteerin
-asennusskriptin). Kuvakaappaukset saa talteen ympäristömuuttujalla:
+asennusskriptin). RLML-generaattorin testi palvelee sovelluksen omalla http-palvelimellaan,
+koska wasm-moduuli ei lataudu `file://`-osoitteesta. Kuvakaappaukset saa talteen ympäristömuuttujalla:
 `UI_SHOTS=/polku/kansioon npm run test:ui`.

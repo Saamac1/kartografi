@@ -254,7 +254,7 @@
   const num = id => parseFloat($(id).value);
   function settings() {
     const mode = document.querySelector('input[name=mode]:checked').value, margin = num('margin');
-    const base = { images, wMain: num('wMain'), wCoast: num('wCoast'), wThin: num('wThin'), wSea: num('wSea'), spSea: num('spSea'), spSym: num('spSym'), legend: $('optLegend').checked, compass: $('optCompass').checked, title: $('optTitle').checked, frame: $('optFrame').checked, grid: $('optGrid').checked };
+    const base = { images, wMain: num('wMain'), wCoast: num('wCoast'), wThin: num('wThin'), wSea: num('wSea'), spSea: num('spSea'), spSym: num('spSym'), legend: $('optLegend').checked, compass: $('optCompass').checked, title: $('optTitle').checked, frame: $('optFrame').checked, grid: $('optGrid').checked, contours: $('optContours').checked };
     if (mode === 'whole') { const fit = KG.print.fitCell(KG.renderer.dims(doc, base), $('paper').value, $('orientW').value, margin); return Object.assign(base, { mode, margin, cellMM: fit.cellMM, paper: $('paper').value, orient: fit.orient }); }
     return Object.assign(base, { mode, margin, cellMM: num('cellMM'), overlap: num('overlap'), orientT: $('orientT').value });
   }
@@ -418,7 +418,10 @@
   $('btnDlHtml').onclick = () => { fresh(); if (!last) return; const { svgs, PW, PH } = printSvgs(); download(`${fileBase()}_tulostus.html`, KG.print.printHtml(svgs, PW, PH, doc.title), 'text/html'); };
   $('btnCopy').onclick = async () => { fresh(); if (!last) return; try { await navigator.clipboard.writeText(KG.renderer.svgWhole(fullScene().sc, doc.title)); status('SVG kopioitu leikepöydälle'); } catch (e) { status('Kopiointi estetty'); } };
   document.querySelectorAll('input[name=mode]').forEach(r => r.onchange = () => { const t = document.querySelector('input[name=mode]:checked').value === 'tiles'; $('fsTiles').disabled = !t; $('fsWhole').disabled = t; render(); });
-  ['paper', 'orientW', 'cellMM', 'orientT', 'overlap', 'margin', 'wMain', 'wCoast', 'wThin', 'wSea', 'spSea', 'spSym', 'optLegend', 'optCompass', 'optTitle', 'optFrame', 'optGrid'].forEach(id => $(id).addEventListener('change', scheduleRender));
+  ['paper', 'orientW', 'cellMM', 'orientT', 'overlap', 'margin', 'wMain', 'wCoast', 'wThin', 'wSea', 'spSea', 'spSym', 'optLegend', 'optCompass', 'optTitle', 'optFrame', 'optGrid', 'optContours'].forEach(id => $(id).addEventListener('change', scheduleRender));
+  // korkeuskäyrät muistetaan selaimessa; oletus pois (vaihe 4)
+  $('optContours').checked = store.get('kg.contours') === '1';
+  $('optContours').addEventListener('change', e => store.set('kg.contours', e.target.checked ? '1' : '0'));
 
   // ---- tiedostot, generointi, koko
   // nykyinen kartta korvataan tiedostossa uudella (otsikko ja nimi säilyvät)
@@ -442,10 +445,62 @@
   let newKind = 'sea';
   document.querySelectorAll('#newKind button').forEach(b => b.onclick = () => { newKind = b.dataset.kind; document.querySelectorAll('#newKind button').forEach(x => x.classList.toggle('on', x === b)); newFormHints(); });
   function newFormHints() { const ship = newKind === 'ship'; $('newFill').disabled = ship; if (ship) $('newFill').value = 'blank';
-    const gen = $('newFill').value === 'gen' && !ship; $('seedLbl').hidden = $('btnRnd').hidden = !gen;
+    const rg = $('newFill').value === 'rlml' && !ship; $('rgBox').hidden = !rg; $('newW').disabled = $('newH').disabled = rg; if (rg) rlmlOpen();
+    const gen = ($('newFill').value === 'gen' || rg) && !ship; $('seedLbl').hidden = $('btnRnd').hidden = !gen;
+    if (rg) { $('newHint').textContent = 'RLML:n vakiokirjaston generaattori: koko tulee generaattorista, ja nupin tai siemenen muutos generoi valitun kartan uudelleen.'; return; }
     $('newHint').textContent = ship ? 'Laivoille ei ole generaattoria: laiva alkaa tyhjänä merenä.' : gen ? (newKind === 'cave' ? 'Generoitu luola: käytävät, portaat, aarteet ja sali.' : 'Generoitu saaristo nimettyine alueineen.') : 'Tyhjä kartta täytetään ' + (newKind === 'cave' ? 'kalliolla.' : 'vedellä.'); }
   $('newFill').onchange = newFormHints;
+  // ---- RLML-generaattori (vaihe 4): wasm, generaattorit, nupit, skooppi ja uudelleengenerointi
+  const RG = { gens: null, regenT: 0, adjusted: null };
+  function rlmlOpen() {
+    if (RG.gens) return;
+    $('rgInfo').textContent = 'ladataan RLML…';
+    KG.rlmlwasm.load().then(() => {
+      RG.gens = KG.rlmlwasm.generators();
+      $('rgName').innerHTML = RG.gens.map(g => `<option value="${esc(g.name)}">${esc(g.name.replace(/^STD\./, ''))} – ${g.width} × ${g.height}</option>`).join('');
+      const pick = RG.gens.find(g => g.name === 'STD.ISLANDS_MAP') || RG.gens[0]; if (pick) $('rgName').value = pick.name;
+      rlmlKnobs(); $('rgInfo').textContent = `${RG.gens.length} generaattoria`;
+    }).catch(e => { $('rgInfo').textContent = 'RLML-generointi vaatii, että Kartografi avataan http-osoitteesta (ei tiedostona): ' + e.message; });
+  }
+  const rgGen = () => (RG.gens || []).find(g => g.name === $('rgName').value);
+  function rlmlKnobs() {
+    const g = rgGen(); if (!g) return;
+    $('rgKnobs').innerHTML = g.params.map(KG.rlmlwasm.knob).filter(Boolean).map(k =>
+      `<label for="rk_${k.name}">${esc(k.name)}</label><input id="rk_${k.name}" data-knob="${esc(k.name)}" data-pct="${k.pct ? 1 : 0}" type="range" min="${k.lo}" max="${k.hi}" step="1" value="${k.value}"><output>${k.value}${k.pct ? ' %' : ''}</output>`).join('');
+    for (const el of $('rgKnobs').querySelectorAll('input')) el.oninput = () => { el.nextElementSibling.textContent = el.value + (el.dataset.pct === '1' ? ' %' : ''); rlmlRegen(); };
+    $('rgScope').innerHTML = '<option value="">–</option>';
+  }
+  $('rgName').onchange = rlmlKnobs;
+  const rgArgs = () => Object.fromEntries([...$('rgKnobs').querySelectorAll('input')].map(el => [el.dataset.knob, el.value + (el.dataset.pct === '1' ? '%' : '')]));
+  // generoi valitulla generaattorilla; virhe tilariville
+  function rlmlMake() {
+    const g = rgGen(); if (!g) { status('RLML-generaattoria ei ole vielä ladattu'); return null; }
+    const args = rgArgs(), seed = +$('inSeed').value || 0, scope = $('rgScope').value, t = performance.now();
+    const res = KG.rlmlwasm.generate(g.name, args, seed, scope ? [scope] : []);
+    if (res.error) { status('Generointi ei onnistunut: ' + res.error); $('rgInfo').textContent = res.error; return null; }
+    const ms = Math.round(performance.now() - t), st = res.stats || {}, fails = Object.entries(st.fails || {}).map(([l, n]) => `rivi ${l}: ${n}`).join(', ');
+    $('rgInfo').textContent = `${g.name}: ${st.tried || 1} yritys${st.tried > 1 ? 'tä' : ''}${fails ? ', hylätyt ' + fails : ''}${st.fell_back ? ', ' + st.fell_back : ''} · ${ms} ms`;
+    // skoopin valinnat: paikalliset kentät ja alueet
+    const cur = $('rgScope').value;
+    $('rgScope').innerHTML = '<option value="">–</option>' + (res.locals || []).filter(l => l.kind !== 'value').map(l => `<option value="${esc(l.name)}">${esc(l.name)} (${l.kind === 'field' ? 'kenttä' : 'alue'})</option>`).join('');
+    $('rgScope').value = cur;
+    const nd = KG.rlmlwasm.toDoc(res, g.name.replace(/^STD\./, ''));
+    nd.gen = { name: g.name, args, seed }; nd.style = 'sea'; nd.styleSet = false;
+    return nd;
+  }
+  // nupin, siemenen tai skoopin muutos generoi valitun kartan uudelleen, kun se on samasta generaattorista
+  function rlmlRegen() {
+    clearTimeout(RG.regenT);
+    RG.regenT = setTimeout(() => {
+      if (!doc.gen || doc.gen.name !== $('rgName').value) return;
+      if (RG.adjusted !== doc) remember('generaattorin säätö');
+      const nd = rlmlMake(); if (!nd) return; replaceDoc(nd); RG.adjusted = doc; afterDocChange();
+    }, 250);
+  }
+  $('rgScope').onchange = rlmlRegen;
+  $('inSeed').addEventListener('change', () => { if ($('newFill').value === 'rlml') rlmlRegen(); });
   function makeMap() { const W = +$('newW').value, H = +$('newH').value, seed = +$('inSeed').value;
+    if ($('newFill').value === 'rlml' && newKind !== 'ship') { const m = rlmlMake(); if (m) KG.rlml.refreshNames(m); return m; }
     if (!(W >= 8 && H >= 8)) { status('Anna kartan leveys ja korkeus (vähintään 8)'); return null; }
     const gen = $('newFill').value === 'gen' && newKind !== 'ship';
     const m = gen ? (newKind === 'cave' ? KG.generator.generateCave({ W, H, seed }) : KG.generator.generate({ W, H, seed })) : KG.rlml.mapOfKind(newKind, W, H);

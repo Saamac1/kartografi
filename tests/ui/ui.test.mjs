@@ -514,3 +514,50 @@ test('Nimet: alueen valinta näkyy esikatselussa punaisena ja lomake muuttaa nim
   assert.deepEqual(errors, []);
   await close();
 });
+
+// RLML-generaattori (vaihe 4): wasm-moduuli latautuu vain http:n yli, joten testi
+// palvelee sovelluksen kansion omalla palvelimellaan
+test('RLML-generaattori: nupit generoivat uudelleen, skooppi ja korkeuskäyrät näkyvät', async () => {
+  const http = await import('node:http'), fs = await import('node:fs');
+  const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png' };
+  const srv = http.createServer((q, r) => {
+    const p = path.join(ROOT, decodeURIComponent(new globalThis.URL(q.url, 'http://x').pathname));
+    if (!p.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { r.writeHead(404); r.end(); return; }
+    r.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(r);
+  });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const ctx = await browser.createBrowserContext(), page = await ctx.newPage(), errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  try {
+    await page.setViewport({ width: 1400, height: 900 });
+    await page.goto(`http://127.0.0.1:${srv.address().port}/index.html`); await wait(1200);
+    await tab(page, 'file');
+    await page.select('#newFill', 'rlml');
+    await page.waitForFunction(() => document.querySelectorAll('#rgName option').length > 0, { timeout: 20000 });
+    await page.select('#rgName', 'STD.ISLANDS_MAP'); await wait(100);
+    assert.deepEqual(await page.$$eval('#rgKnobs input', is => is.map(i => i.dataset.knob)), ['land']);
+    await page.click('#btnReplaceMap'); await wait(500);
+    const grid = () => page.evaluate(() => KG_APP.doc.grid.join('\n'));
+    assert.deepEqual(await page.evaluate(() => [KG_APP.doc.W, KG_APP.doc.H]), [64, 30]);
+    const before = await grid();
+    await page.evaluate(() => { const el = document.querySelector('#rgKnobs input[data-knob=land]'); el.value = 70; el.dispatchEvent(new Event('input')); });
+    await wait(900);
+    assert.notEqual(await grid(), before, 'nuppi generoi kartan uudelleen');
+    assert.match(await page.$eval('#rgInfo', e => e.textContent), /STD\.ISLANDS_MAP: 1 yritys/);
+    // korkeuskäyrät ovat oletuksena pois ja valinta muistetaan
+    await tab(page, 'print');
+    assert.equal(await page.$eval('#optContours', c => c.checked), false);
+    assert.equal(await page.$$eval('#pv path.contour', e => e.length), 0);
+    await page.click('#optContours'); await wait(1500);
+    assert.ok((await page.$$eval('#pv path.contour', e => e.length)) > 0, 'korkeuskäyrät piirtyvät');
+    assert.equal(await page.evaluate(() => localStorage.getItem('kg.contours')), '1');
+    // skooppi: paikallinen kenttä kartan päällä
+    await tab(page, 'file');
+    await page.select('#rgScope', 'height'); await wait(900);
+    await tab(page, 'print'); await wait(1200);
+    assert.ok((await page.$$eval('#pv g.scope rect', e => e.length)) > 0, 'skooppi piirtyy');
+    await shot(page, 'rlml-generaattori');
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); srv.close(); }
+});

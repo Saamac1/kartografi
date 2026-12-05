@@ -4,7 +4,9 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const root = path.join(__dirname, '..');
 const files = ['./', 'index.html', 'manifest.json', 'css/app.css',
   ...fs.readdirSync(path.join(root, 'src')).filter(f => f.endsWith('.js')).sort().map(f => 'src/' + f),
-  ...fs.readdirSync(path.join(root, 'icons')).sort().map(f => 'icons/' + f)];
+  ...fs.readdirSync(path.join(root, 'icons')).sort().map(f => 'icons/' + f),
+  // RLML:n wasm ja vakiokirjasto (node tools/build-rlml.js), jotta generointi toimii ilman verkkoa
+  ...['vendor/rlml/pkg/rlml_web.js', 'vendor/rlml/pkg/rlml_web_bg.wasm', 'vendor/rlml/lib.json'].filter(f => fs.existsSync(path.join(root, f)))];
 const h = crypto.createHash('sha256');
 for (const f of files) if (f !== './') h.update(fs.readFileSync(path.join(root, f)));
 const version = h.digest('hex').slice(0, 12);
