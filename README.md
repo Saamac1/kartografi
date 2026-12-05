@@ -483,6 +483,10 @@ node tools/build-rlml.js ../rlml    # wasm (wasm-bindgen --target web) ja lib/
 node tools/build-sw.js
 ```
 
+Projektitilassa (`rlml mapeditor`) generaattorit tulevat pelistä ja vakiokirjastosta, ja ne ajaa
+RLML-palvelin (`/api/generators`, `/api/gen`). Projektin generoitu kartta avautuu karttalistasta
+vain luettavana, ja nupit generoivat sen uudelleen.
+
 Selain lataa wasm-moduulin vain verkko-osoitteesta (GitHub Pages, `rlml
 mapeditor` tai `python3 -m http.server`), ei `file://`-osoitteesta.
 

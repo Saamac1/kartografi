@@ -139,6 +139,11 @@
     save: (name, text, hash, opts) => call('PUT', 'api/map?name=' + encodeURIComponent(name) + (opts && opts.force ? '&force=1' : '') + (opts && opts.dry ? '&dry=1' : ''), text, { 'If-Match': hash, 'Content-Type': 'text/plain; charset=utf-8' }),
     template: (name, w, h) => call('GET', `api/template?name=${encodeURIComponent(name)}&width=${w}&height=${h}`),
     paper: () => call('GET', 'api/paper'),
+    // projektin generaattorit ja generointi (rlml gen --json -rakenne)
+    generators: () => call('GET', 'api/generators'),
+    gen: (name, args, seed, show) => call('GET', 'api/gen?name=' + encodeURIComponent(name) + '&seed=' + ((seed >>> 0) || 0) +
+      Object.entries(args || {}).map(([k, v]) => '&arg=' + encodeURIComponent(k + '=' + v)).join('') +
+      (show || []).map(x => '&show=' + encodeURIComponent(x)).join('')),
     // pelin tiedosto sellaisenaan: { status, text, hash } (PNG data-URI:na)
     async file(path) {
       const r = await fetch('api/file?path=' + encodeURIComponent(path), { credentials: 'same-origin' });

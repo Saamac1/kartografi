@@ -447,72 +447,86 @@
   function newFormHints() { const ship = newKind === 'ship'; $('newFill').disabled = ship; if (ship) $('newFill').value = 'blank';
     const rg = $('newFill').value === 'rlml' && !ship; $('rgBox').hidden = !rg; $('newW').disabled = $('newH').disabled = rg; if (rg) rlmlOpen();
     const gen = ($('newFill').value === 'gen' || rg) && !ship; $('seedLbl').hidden = $('btnRnd').hidden = !gen;
-    if (rg) { $('newHint').textContent = 'RLML:n vakiokirjaston generaattori: koko tulee generaattorista, ja nupin tai siemenen muutos generoi valitun kartan uudelleen.'; return; }
+    if (rg) { $('newHint').textContent = 'RLML-generaattori (projektitilassa myös pelin omat generaattorit): koko tulee generaattorista, ja nupin tai siemenen muutos generoi valitun kartan uudelleen.'; return; }
     $('newHint').textContent = ship ? 'Laivoille ei ole generaattoria: laiva alkaa tyhjänä merenä.' : gen ? (newKind === 'cave' ? 'Generoitu luola: käytävät, portaat, aarteet ja sali.' : 'Generoitu saaristo nimettyine alueineen.') : 'Tyhjä kartta täytetään ' + (newKind === 'cave' ? 'kalliolla.' : 'vedellä.'); }
   $('newFill').onchange = newFormHints;
-  // ---- RLML-generaattori (vaihe 4): wasm, generaattorit, nupit, skooppi ja uudelleengenerointi
-  const RG = { gens: null, regenT: 0, adjusted: null };
-  function rlmlOpen() {
-    if (RG.gens) return;
+  // ---- RLML-generaattori (vaihe 4): generaattorit, nupit, skooppi ja uudelleengenerointi.
+  // Lähde on projektitilassa rlml-palvelin (pelin omat generaattorit), muuten wasm-moduuli.
+  const RG = { gens: null, from: null, regenT: 0, adjusted: null };
+  const genSource = () => proj.data ? {
+    id: 'proj',
+    async generators() { const r = await KG.project.server.generators(); if (r.status !== 200) throw new Error((r.data && r.data.error) || 'palvelin ei antanut generaattoreita'); return r.data.generators; },
+    async generate(name, args, seed, show) { const r = await KG.project.server.gen(name, args, seed, show); return r.data || { error: 'palvelin ei vastannut' }; },
+  } : {
+    id: 'wasm',
+    async generators() { await KG.rlmlwasm.load(); return KG.rlmlwasm.generators(); },
+    async generate(name, args, seed, show) { return KG.rlmlwasm.generate(name, args, seed, show); },
+  };
+  async function rlmlOpen() {
+    const src = genSource(); if (RG.gens && RG.from === src.id) return;
     $('rgInfo').textContent = 'ladataan RLML…';
-    KG.rlmlwasm.load().then(() => {
-      RG.gens = KG.rlmlwasm.generators();
+    try {
+      RG.gens = await src.generators(); RG.from = src.id;
       $('rgName').innerHTML = RG.gens.map(g => `<option value="${esc(g.name)}">${esc(g.name.replace(/^STD\./, ''))} – ${g.width} × ${g.height}</option>`).join('');
       const pick = RG.gens.find(g => g.name === 'STD.ISLANDS_MAP') || RG.gens[0]; if (pick) $('rgName').value = pick.name;
-      rlmlKnobs(); $('rgInfo').textContent = `${RG.gens.length} generaattoria`;
-    }).catch(e => { $('rgInfo').textContent = 'RLML-generointi vaatii, että Kartografi avataan http-osoitteesta (ei tiedostona): ' + e.message; });
+      rlmlKnobs(); $('rgInfo').textContent = `${RG.gens.length} generaattoria` + (src.id === 'proj' ? ' (projektin peli ja vakiokirjasto)' : '');
+    } catch (e) { RG.gens = null; $('rgInfo').textContent = src.id === 'proj' ? 'Generaattoreita ei saatu palvelimelta: ' + e.message : 'RLML-generointi vaatii, että Kartografi avataan http-osoitteesta (ei tiedostona): ' + e.message; }
   }
   const rgGen = () => (RG.gens || []).find(g => g.name === $('rgName').value);
   function rlmlKnobs() {
     const g = rgGen(); if (!g) return;
     $('rgKnobs').innerHTML = g.params.map(KG.rlmlwasm.knob).filter(Boolean).map(k =>
       `<label for="rk_${k.name}">${esc(k.name)}</label><input id="rk_${k.name}" data-knob="${esc(k.name)}" data-pct="${k.pct ? 1 : 0}" type="range" min="${k.lo}" max="${k.hi}" step="1" value="${k.value}"><output>${k.value}${k.pct ? ' %' : ''}</output>`).join('');
-    for (const el of $('rgKnobs').querySelectorAll('input')) el.oninput = () => { el.nextElementSibling.textContent = el.value + (el.dataset.pct === '1' ? ' %' : ''); rlmlRegen(); };
+    for (const el of $('rgKnobs').querySelectorAll('input')) el.oninput = () => { el.nextElementSibling.textContent = el.value + (el.dataset.pct === '1' ? ' %' : ''); el.dataset.moved = '1'; rlmlRegen(); };
     $('rgScope').innerHTML = '<option value="">–</option>';
   }
   $('rgName').onchange = rlmlKnobs;
-  const rgArgs = () => Object.fromEntries([...$('rgKnobs').querySelectorAll('input')].map(el => [el.dataset.knob, el.value + (el.dataset.pct === '1' ? '%' : '')]));
-  // generoi valitulla generaattorilla; virhe tilariville
-  function rlmlMake() {
+  // nupit, joita on liikutettu; generoidun kartan karttarivin argumentit ovat voimassa, kunnes nuppia liikutetaan
+  const rgArgs = all => Object.fromEntries([...$('rgKnobs').querySelectorAll('input')].filter(el => all || el.dataset.moved === '1').map(el => [el.dataset.knob, el.value + (el.dataset.pct === '1' ? '%' : '')]));
+  // generoi valitulla generaattorilla, tai `target`-kartan generaattorilla sen karttarivin argumentein; virhe tilariville
+  async function rlmlMake(target) {
     const g = rgGen(); if (!g) { status('RLML-generaattoria ei ole vielä ladattu'); return null; }
-    const args = rgArgs(), seed = +$('inSeed').value || 0, scope = $('rgScope').value, t = performance.now();
-    const res = KG.rlmlwasm.generate(g.name, args, seed, scope ? [scope] : []);
+    const name = target || g.name, args = rgArgs(!target), seed = +$('inSeed').value || 0, scope = $('rgScope').value, t = performance.now();
+    const res = await genSource().generate(name, args, seed, scope ? [scope] : []);
     if (res.error) { status('Generointi ei onnistunut: ' + res.error); $('rgInfo').textContent = res.error; return null; }
     const ms = Math.round(performance.now() - t), st = res.stats || {}, fails = Object.entries(st.fails || {}).map(([l, n]) => `rivi ${l}: ${n}`).join(', ');
-    $('rgInfo').textContent = `${g.name}: ${st.tried || 1} yritys${st.tried > 1 ? 'tä' : ''}${fails ? ', hylätyt ' + fails : ''}${st.fell_back ? ', ' + st.fell_back : ''} · ${ms} ms`;
+    $('rgInfo').textContent = `${name}: ${st.tried || 1} yritys${st.tried > 1 ? 'tä' : ''}${fails ? ', hylätyt ' + fails : ''}${st.fell_back ? ', ' + st.fell_back : ''} · ${ms} ms`;
     // skoopin valinnat: paikalliset kentät ja alueet
     const cur = $('rgScope').value;
     $('rgScope').innerHTML = '<option value="">–</option>' + (res.locals || []).filter(l => l.kind !== 'value').map(l => `<option value="${esc(l.name)}">${esc(l.name)} (${l.kind === 'field' ? 'kenttä' : 'alue'})</option>`).join('');
     $('rgScope').value = cur;
-    const nd = KG.rlmlwasm.toDoc(res, g.name.replace(/^STD\./, ''));
-    nd.gen = { name: g.name, args, seed }; nd.style = 'sea'; nd.styleSet = false;
+    const nd = KG.rlmlwasm.toDoc(res, name.replace(/^STD\./, ''));
+    nd.gen = { gen: g.name, target: name, args, seed }; nd.style = 'sea'; nd.styleSet = false;
     return nd;
   }
   // nupin, siemenen tai skoopin muutos generoi valitun kartan uudelleen, kun se on samasta generaattorista
   function rlmlRegen() {
     clearTimeout(RG.regenT);
-    RG.regenT = setTimeout(() => {
-      if (!doc.gen || doc.gen.name !== $('rgName').value) return;
-      if (RG.adjusted !== doc) remember('generaattorin säätö');
-      const nd = rlmlMake(); if (!nd) return; replaceDoc(nd); RG.adjusted = doc; afterDocChange();
+    RG.regenT = setTimeout(async () => {
+      if (!doc.gen || doc.gen.gen !== $('rgName').value) return;
+      const genMap = proj.cur && proj.cur.generated && proj.cur.doc === doc;
+      if (!genMap && RG.adjusted !== doc) remember('generaattorin säätö');
+      const nd = await rlmlMake(doc.gen.target === doc.gen.gen ? null : doc.gen.target); if (!nd) return;
+      if (genMap) { nd.name = doc.name; doc = proj.cur.doc = nd; } else replaceDoc(nd);
+      RG.adjusted = doc; afterDocChange();
     }, 250);
   }
   $('rgScope').onchange = rlmlRegen;
   $('inSeed').addEventListener('change', () => { if ($('newFill').value === 'rlml') rlmlRegen(); });
-  function makeMap() { const W = +$('newW').value, H = +$('newH').value, seed = +$('inSeed').value;
-    if ($('newFill').value === 'rlml' && newKind !== 'ship') { const m = rlmlMake(); if (m) KG.rlml.refreshNames(m); return m; }
+  async function makeMap() { const W = +$('newW').value, H = +$('newH').value, seed = +$('inSeed').value;
+    if ($('newFill').value === 'rlml' && newKind !== 'ship') { const m = await rlmlMake(); if (m) KG.rlml.refreshNames(m); return m; }
     if (!(W >= 8 && H >= 8)) { status('Anna kartan leveys ja korkeus (vähintään 8)'); return null; }
     const gen = $('newFill').value === 'gen' && newKind !== 'ship';
     const m = gen ? (newKind === 'cave' ? KG.generator.generateCave({ W, H, seed }) : KG.generator.generate({ W, H, seed })) : KG.rlml.mapOfKind(newKind, W, H);
     m.style = newKind; m.styleSet = newKind !== 'sea'; KG.rlml.refreshNames(m); return m; }
   const uniqueId = (f, base) => { let id = base, n = 2; while (f.maps.some(m => m.name === id)) id = base + n++; return id; };
   $('btnRnd').onclick = () => { $('inSeed').value = Math.floor(Math.random() * 99999) + 1; };
-  $('btnAddMap').onclick = () => { const nd = makeMap(); if (!nd) return; const f = doc.file;
+  $('btnAddMap').onclick = async () => { const nd = await makeMap(); if (!nd) return; const f = doc.file;
     nd.name = uniqueId(f, { sea: 'MERI', cave: 'LUOLA', ship: 'LAIVA' }[newKind]); nd.title = KIND_NAMES[newKind].replace(/^./, c => c.toUpperCase()) + ' ' + (f.maps.length + 1); nd.hasHeading = true;
     if (f.maps.length === 1 && !f.maps[0].hasHeading) { f.title = f.title || f.maps[0].title; f.maps[0].hasHeading = true; }
     nd.src = doc.src || f.parts[0]; remember('kartan lisäys'); f.maps.push(nd); KG.rlml.attach(nd, f); doc = nd; afterDocChange(); status(`Kartastoon lisättiin ${KIND_NAMES[newKind]} ${nd.name}`); };
-  $('btnReplaceMap').onclick = () => { const nd = makeMap(); if (!nd) return; remember('kartan korvaus'); nd.src = doc.src; replaceDoc(nd); afterDocChange(); status(`Kartta ${doc.name} korvattiin uudella`); };
-  $('btnNewAtlas').onclick = () => { const nd = makeMap(); if (!nd) return; remember('uusi kartasto');
+  $('btnReplaceMap').onclick = async () => { const nd = await makeMap(); if (!nd) return; remember('kartan korvaus'); nd.src = doc.src; replaceDoc(nd); afterDocChange(); status(`Kartta ${doc.name} korvattiin uudella`); };
+  $('btnNewAtlas').onclick = async () => { const nd = await makeMap(); if (!nd) return; remember('uusi kartasto');
     nd.name = { sea: 'MERIKARTTA', cave: 'LUOLA', ship: 'LAIVA' }[newKind]; nd.title = 'Uusi kartasto'; nd.hasHeading = false;
     const texts = fixAtlas(nd);
     doc = openTexts(texts); store.set('kg.map', '0'); afterDocChange(); status('Aloitettiin uusi kartasto'); };
@@ -842,13 +856,27 @@
       const h = document.createElement('div'); h.className = 'pfile'; h.textContent = file; box.appendChild(h);
       for (const m of maps) {
         const b = document.createElement('button'); b.textContent = m.kind === 'generated' ? `${m.name} (generoitu)` : `${m.name} – ${m.width} × ${m.height}`;
-        b.disabled = m.kind === 'generated'; b.title = m.kind === 'generated' ? 'Generoitua karttaa muokataan sen generaattorissa' : `${file}, rivit ${m.first}–${m.last}`;
-        b.classList.toggle('on', inProject() && proj.cur.name === m.name); b.onclick = () => projOpen(m.name); box.appendChild(b);
+        b.disabled = m.kind === 'generated' && !m.generator;
+        b.title = m.kind === 'generated' ? `Generoidaan generaattorilla ${m.generator || '?'}: nupit Tiedosto-välilehden RLML-generaattorissa` : `${file}, rivit ${m.first}–${m.last}`;
+        b.classList.toggle('on', inProject() && proj.cur.name === m.name); b.onclick = () => m.kind === 'generated' ? projGen(m) : projOpen(m.name); box.appendChild(b);
       }
     }
     showDiag(d.diagnostics);
   }
   async function projRefresh() { const d = await KG.project.server.project(); if (d) { proj.data = d; fillProj(); } }
+  // projektin generoitu kartta: generoidaan palvelimella karttarivin argumentein, näytetään vain luettavana,
+  // ja RLML-generaattorin nupit generoivat sen uudelleen
+  async function projGen(m) {
+    if (inProject() && !proj.cur.generated && $('btnProjSave').classList.contains('dirty') && !confirm(`Kartassa ${proj.cur.name} on tallentamattomia muutoksia. Avataanko silti ${m.name}?`)) return;
+    setTab('file'); newKind = 'sea'; document.querySelectorAll('#newKind button').forEach(x => x.classList.toggle('on', x.dataset.kind === 'sea'));
+    $('newFill').value = 'rlml'; newFormHints(); await rlmlOpen();
+    if (!rgGen() || rgGen().name !== m.generator) { $('rgName').value = m.generator; rlmlKnobs(); }
+    const nd = await rlmlMake(m.name); if (!nd) return;
+    nd.name = m.name;
+    proj.cur = { doc: nd, name: m.name, file: m.file, text: '', hash: '', before: null, readonly: true, reason: 'generoitu kartta: muuta generaattorin nuppeja', generated: true };
+    doc = nd; afterDocChange(); fillProj();
+    status(`Generoitu ${m.name} generaattorilla ${m.generator}: nupit muuttavat esikatselua, karttarivi pysyy projektissa ennallaan`);
+  }
   async function projOpen(name) {
     if (inProject() && $('btnProjSave').classList.contains('dirty') && !confirm(`Kartassa ${proj.cur.name} on tallentamattomia muutoksia. Avataanko silti ${name}?`)) return;
     const r = await KG.project.server.map(name);

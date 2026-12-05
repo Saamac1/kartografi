@@ -51,7 +51,8 @@
   // paperityyli tunnistaa lajit (WATER, FOREST.conifer …); korkeudet ja skooppi mukaan
   function toDoc(res, name) {
     const text = String(res.map).replace(/\bSTD\./g, '');
-    const doc = KG.rlml.parse(text);
+    // kartasto kuten projektin tiedostosta (parts, kuvat …), jotta tiedostoa käsittelevät toiminnot toimivat
+    const file = KG.rlml.parseProject([{ name: 'generoitu.rlml', text }]), doc = file.maps[0];
     doc.name = name || doc.name.replace(/^STD\./, '');
     doc.heights = res.heights || null;
     doc.genLocals = res.locals || [];
