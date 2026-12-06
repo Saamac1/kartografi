@@ -466,10 +466,15 @@ examples/           esimerkkikartat (merikartta, pelin neljä karttaa)
 
 ## RLML-generaattori
 
-Uusi kartta -osion Sisältö-valinnan **RLML-generaattori** ajaa RLML:n
-vakiokirjaston generaattorit RLML:n omalla moottorilla (wasm):
-- yksittäiset maastot (saaristo, taiga, tuhkaerämaa, aavikko, suo ja lehtimetsä)
-- koko maailma `WORLD` (256 × 120).
+Uuden merikartan oletussisältö **RLML-generaattori** ajaa RLML:n
+vakiokirjaston generaattorit RLML:n omalla moottorilla (wasm). **Maasto**-napit
+valitsevat generaattorin:
+- yksittäiset maastot: saaristo, lehtimetsä, suo, taiga, tundra, vuoristo,
+  aavikko, savanni, sademetsä ja tuhkamaa
+- koko maailma `WORLD` (256 × 120), jossa maastot jatkuvat toisiinsa.
+
+Luolan oletus on vanha generaattori, koska vakiokirjastossa ei ole luolageneraattoria.
+Projektitilassa napeissa ovat ensin pelin omat generaattorit.
 
 Generaattorin parametrit ovat nuppeja, ja nupin tai siemenen muutos generoi
 valitun kartan uudelleen. **Näytä kartalla** näyttää generaattorin

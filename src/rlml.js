@@ -56,7 +56,7 @@
     if (s.includes('RIVER')) return 'river';
     if (s.includes('MOUNTAIN')) return 'mountain';
     if (s.includes('HILL')) return 'hill';
-    if (s.includes('DECIDUOUS')) return 'deciduous';
+    if (s.includes('DECIDUOUS') || s.includes('JUNGLE') || s.includes('ACACIA')) return 'deciduous';
     if (s.includes('FOREST') || s.includes('CONIFER')) return 'conifer';
     if (s.includes('SHRUB') || s.includes('BUSH')) return 'shrubs';
     if (s.includes('CLIFF')) return 'cliff';
@@ -65,9 +65,9 @@
     if (s.includes('MARSH') || s.includes('BOG') || s.includes('SWAMP')) return 'marsh';
     if (s.includes('REED')) return 'reeds';
     if (s.includes('SNOW')) return 'snow';
-    if (s.startsWith('ICE')) return 'ice';
+    if (s.startsWith('ICE') || s.includes('GLACIER')) return 'ice';
     if (s.includes('FELL') || s.includes('TUNDRA')) return 'fell';
-    if (s.includes('STONE') || s.includes('BOULDER')) return 'stones';
+    if (s.includes('STONE') || s.includes('BOULDER') || s.includes('SCREE')) return 'stones';
     if (s.includes('LAVA') || s.includes('MAGMA')) return 'lava';
     if (s.includes('ASH') || s.includes('BASALT')) return 'ash';
     return 'grass';

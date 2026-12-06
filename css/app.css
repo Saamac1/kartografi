@@ -260,6 +260,11 @@ button.primary { font-weight: 600; }
 
 /* RLML-generaattorin nupit (vaihe 4) */
 .rgbox { margin-top: .4em; }
+.terrainrow { display: flex; gap: .5em; align-items: baseline; margin: .2em 0 .4em; }
+.terrainrow .lbl { flex: none; }
+.terrainseg { display: flex; flex-wrap: wrap; gap: 4px; }
+.terrainseg button { margin: 0; padding: 3px 9px; }
+.terrainseg button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
 .knobs { display: grid; grid-template-columns: auto 1fr 3.5em; gap: .2em .5em; align-items: center; margin: .3em 0; }
 .knobs input[type=range] { width: 100%; }
 .knobs output { font-variant-numeric: tabular-nums; text-align: right; }

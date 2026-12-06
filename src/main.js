@@ -443,11 +443,13 @@
   // ---- kartasto: uusi kartta lajin mukaan, kartan valinta, nimeäminen, koko, poisto
   const KIND_NAMES = { sea: 'merikartta', cave: 'luola', ship: 'laiva' };
   let newKind = 'sea';
-  document.querySelectorAll('#newKind button').forEach(b => b.onclick = () => { newKind = b.dataset.kind; document.querySelectorAll('#newKind button').forEach(x => x.classList.toggle('on', x === b)); newFormHints(); });
+  document.querySelectorAll('#newKind button').forEach(b => b.onclick = () => { newKind = b.dataset.kind; document.querySelectorAll('#newKind button').forEach(x => x.classList.toggle('on', x === b));
+    // merikartan oletus on RLML-generaattori; luolalle vakiokirjastossa ei ole generaattoria, joten se alkaa vanhalla, paitsi projektitilassa
+    $('newFill').value = newKind === 'ship' ? 'blank' : newKind === 'cave' && !proj.data ? 'gen' : 'rlml'; newFormHints(); });
   function newFormHints() { const ship = newKind === 'ship'; $('newFill').disabled = ship; if (ship) $('newFill').value = 'blank';
     const rg = $('newFill').value === 'rlml' && !ship; $('rgBox').hidden = !rg; $('newW').disabled = $('newH').disabled = rg; if (rg) rlmlOpen();
     const gen = ($('newFill').value === 'gen' || rg) && !ship; $('seedLbl').hidden = $('btnRnd').hidden = !gen;
-    if (rg) { $('newHint').textContent = 'RLML-generaattori (projektitilassa myös pelin omat generaattorit): koko tulee generaattorista, ja nupin tai siemenen muutos generoi valitun kartan uudelleen.'; return; }
+    if (rg) { $('newHint').textContent = 'Valitse maasto ja paina Lisää kartastoon tai Korvaa valittu. Koko tulee generaattorista, ja nupin tai siemenen muutos generoi valitun kartan uudelleen. Projektitilassa mukana ovat myös pelin omat generaattorit.'; return; }
     $('newHint').textContent = ship ? 'Laivoille ei ole generaattoria: laiva alkaa tyhjänä merenä.' : gen ? (newKind === 'cave' ? 'Generoitu luola: käytävät, portaat, aarteet ja sali.' : 'Generoitu saaristo nimettyine alueineen.') : 'Tyhjä kartta täytetään ' + (newKind === 'cave' ? 'kalliolla.' : 'vedellä.'); }
   $('newFill').onchange = newFormHints;
   // ---- RLML-generaattori (vaihe 4): generaattorit, nupit, skooppi ja uudelleengenerointi.
@@ -467,14 +469,23 @@
     $('rgInfo').textContent = 'ladataan RLML…';
     try {
       RG.gens = await src.generators(); RG.from = src.id;
-      $('rgName').innerHTML = RG.gens.map(g => `<option value="${esc(g.name)}">${esc(g.name.replace(/^STD\./, ''))} – ${g.width} × ${g.height}</option>`).join('');
+      RG.gens.sort((a, b) => terrainRank(a) - terrainRank(b) || a.name.localeCompare(b.name));
+      $('rgName').innerHTML = RG.gens.map(g => `<option value="${esc(g.name)}">${esc(terrainName(g))} – ${g.width} × ${g.height}</option>`).join('');
+      $('rgTerrain').innerHTML = RG.gens.map(g => `<button type="button" role="radio" data-gen="${esc(g.name)}" title="${esc(g.name)} – ${g.width} × ${g.height}">${esc(terrainName(g))}</button>`).join('');
+      for (const b of $('rgTerrain').querySelectorAll('button')) b.onclick = () => { $('rgName').value = b.dataset.gen; rlmlKnobs(); };
       const pick = RG.gens.find(g => g.name === 'STD.ISLANDS_MAP') || RG.gens[0]; if (pick) $('rgName').value = pick.name;
       rlmlKnobs(); $('rgInfo').textContent = `${RG.gens.length} generaattoria` + (src.id === 'proj' ? ' (projektin peli ja vakiokirjasto)' : '');
     } catch (e) { RG.gens = null; $('rgInfo').textContent = src.id === 'proj' ? 'Generaattoreita ei saatu palvelimelta: ' + e.message : 'RLML-generointi vaatii, että Kartografi avataan http-osoitteesta (ei tiedostona): ' + e.message; }
   }
   const rgGen = () => (RG.gens || []).find(g => g.name === $('rgName').value);
+  // vakiokirjaston maastot suomeksi ja tässä järjestyksessä; pelin omat generaattorit ensin omilla nimillään
+  const TERRAINS = [['STD.ISLANDS_MAP', 'Saaristo'], ['STD.WOODLAND_MAP', 'Lehtimetsä'], ['STD.MARSH_MAP', 'Suo'], ['STD.TAIGA_MAP', 'Taiga'], ['STD.TUNDRA_MAP', 'Tundra'],
+    ['STD.MOUNTAINS_MAP', 'Vuoristo'], ['STD.DESERT_MAP', 'Aavikko'], ['STD.SAVANNA_MAP', 'Savanni'], ['STD.JUNGLE_MAP', 'Sademetsä'], ['STD.ASHLANDS_MAP', 'Tuhkamaa'], ['STD.WORLD', 'Maailma']];
+  const terrainRank = g => { const i = TERRAINS.findIndex(t => t[0] === g.name); return i >= 0 ? i + 1 : g.name.startsWith('STD.') ? 100 : 0; };
+  const terrainName = g => (TERRAINS.find(t => t[0] === g.name) || [])[1] || g.name.replace(/^STD\./, '');
   function rlmlKnobs() {
     const g = rgGen(); if (!g) return;
+    for (const b of $('rgTerrain').querySelectorAll('button')) { const on = b.dataset.gen === g.name; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }
     $('rgKnobs').innerHTML = g.params.map(KG.rlmlwasm.knob).filter(Boolean).map(k =>
       `<label for="rk_${k.name}">${esc(k.name)}</label><input id="rk_${k.name}" data-knob="${esc(k.name)}" data-pct="${k.pct ? 1 : 0}" type="range" min="${k.lo}" max="${k.hi}" step="1" value="${k.value}"><output>${k.value}${k.pct ? ' %' : ''}</output>`).join('');
     for (const el of $('rgKnobs').querySelectorAll('input')) el.oninput = () => { el.nextElementSibling.textContent = el.value + (el.dataset.pct === '1' ? ' %' : ''); el.dataset.moved = '1'; rlmlRegen(); };

@@ -59,6 +59,12 @@ test('tile-tyypit tunnistetaan kuvauksesta', () => {
   assert.equal(rlml.typeOf('WATER with KRAKEN'), 'kraken');
   assert.equal(rlml.typeOf('FOREST.deciduous'), 'deciduous');
   assert.equal(rlml.typeOf('FOREST'), 'conifer');
+  // vakiokirjaston uusien biomien tilet (STD 10.3)
+  assert.equal(rlml.typeOf('STD.FOREST.acacia'), 'deciduous');
+  assert.equal(rlml.typeOf('STD.FOREST.jungle'), 'deciduous');
+  assert.equal(rlml.typeOf('STD.GLACIER'), 'ice');
+  assert.equal(rlml.typeOf('STD.SCREE'), 'stones');
+  assert.equal(rlml.typeOf('STD.MOUNTAIN.peak'), 'mountain');
   assert.equal(rlml.typeOf('SAND with PALM'), 'palm');
   assert.equal(rlml.typeOf('FLOOR'), 'grass');
 });

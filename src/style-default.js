@@ -21,6 +21,8 @@
 - FOREST.conifer conifer
 - FOREST.deciduous deciduous
 - FOREST.palm palm
+- FOREST.jungle deciduous
+- FOREST.acacia deciduous
 - CONIFER conifer
 - DECIDUOUS deciduous
 - PALM palm
@@ -44,8 +46,10 @@
 - REED reeds
 - SNOW snow
 - ICE ice
+- GLACIER ice
 - FELL fell
 - STONES stones
+- SCREE stones
 - LAVA lava
 - ASH ash
 - BASALT ash
