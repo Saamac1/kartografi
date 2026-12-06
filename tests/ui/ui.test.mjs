@@ -446,8 +446,10 @@ test('iso kartta (640 × 640) avautuu lukuun ja muokkaukseen; esikatselu näytt�
 
 test('karttalehdet: jako, lehtirajat, tilarivin lehti ja lehti per tiedosto -tallennus', async () => {
   const { page, errors, close } = await open(1440, 860);
+  await page.$eval('#newFill', el => { el.value = 'gen'; el.dispatchEvent(new Event('change')); });
   await page.$eval('#newW', el => { el.value = '130'; }); await page.$eval('#newH', el => { el.value = '100'; });
   await page.click('#btnReplaceMap'); await wait(300);
+  await page.$eval('#sheetDet', el => { el.open = true; });
   await page.$eval('#sheetW', el => { el.value = '64'; }); await page.$eval('#sheetH', el => { el.value = '48'; });
   await page.click('#btnAtlas'); await wait(300);
   assert.deepEqual(await page.evaluate(() => [KG_APP.doc.W, KG_APP.doc.H, KG_APP.doc.atlas.cols, KG_APP.doc.atlas.rows]), [192, 144, 3, 3]);
@@ -544,7 +546,7 @@ test('RLML-generaattori: nupit generoivat uudelleen, skooppi ja korkeuskäyrät 
     await page.evaluate(() => { const el = document.querySelector('#rgKnobs input[data-knob=land]'); el.value = 70; el.dispatchEvent(new Event('input')); });
     await wait(900);
     assert.notEqual(await grid(), before, 'nuppi generoi kartan uudelleen');
-    assert.match(await page.$eval('#rgInfo', e => e.textContent), /STD\.ISLANDS_MAP: 1 yritys/);
+    assert.match(await page.$eval('#rgInfo', e => e.textContent), /Saaristo: 64 × 30 ruutua, 1 yritys/);
     // korkeuskäyrät ovat oletuksena pois ja valinta muistetaan
     await tab(page, 'print');
     assert.equal(await page.$eval('#optContours', c => c.checked), false);

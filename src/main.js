@@ -447,9 +447,10 @@
     // merikartan oletus on RLML-generaattori; luolalle vakiokirjastossa ei ole generaattoria, joten se alkaa vanhalla, paitsi projektitilassa
     $('newFill').value = newKind === 'ship' ? 'blank' : newKind === 'cave' && !proj.data ? 'gen' : 'rlml'; newFormHints(); });
   function newFormHints() { const ship = newKind === 'ship'; $('newFill').disabled = ship; if (ship) $('newFill').value = 'blank';
-    const rg = $('newFill').value === 'rlml' && !ship; $('rgBox').hidden = !rg; $('newW').disabled = $('newH').disabled = rg; if (rg) rlmlOpen();
-    const gen = ($('newFill').value === 'gen' || rg) && !ship; $('seedLbl').hidden = $('btnRnd').hidden = !gen;
-    if (rg) { $('newHint').textContent = 'Valitse maasto ja paina Lisää kartastoon tai Korvaa valittu. Koko tulee generaattorista, ja nupin tai siemenen muutos generoi valitun kartan uudelleen. Projektitilassa mukana ovat myös pelin omat generaattorit.'; return; }
+    const rg = $('newFill').value === 'rlml' && !ship; $('rgBox').hidden = !rg; $('sizeRow').hidden = rg; $('scopeDet').hidden = !rg; if (rg) rlmlOpen(); else $('rgInfo').textContent = '';
+    const gen = ($('newFill').value === 'gen' || rg) && !ship; $('seedRow').hidden = !gen;
+    $('btnReplaceMap').textContent = `Korvaa ${doc ? doc.name : 'valittu'}`;
+    if (rg) { $('newHint').textContent = 'Valitse maasto ja paina Lisää kartastoon. Kun kartta on luotu, nupit ja siemen generoivat sen uudelleen. Koko tulee generaattorista.' + (proj.data ? ' Mukana ovat myös pelin omat generaattorit.' : ''); return; }
     $('newHint').textContent = ship ? 'Laivoille ei ole generaattoria: laiva alkaa tyhjänä merenä.' : gen ? (newKind === 'cave' ? 'Generoitu luola: käytävät, portaat, aarteet ja sali.' : 'Generoitu saaristo nimettyine alueineen.') : 'Tyhjä kartta täytetään ' + (newKind === 'cave' ? 'kalliolla.' : 'vedellä.'); }
   $('newFill').onchange = newFormHints;
   // ---- RLML-generaattori (vaihe 4): generaattorit, nupit, skooppi ja uudelleengenerointi.
@@ -472,9 +473,9 @@
       RG.gens.sort((a, b) => terrainRank(a) - terrainRank(b) || a.name.localeCompare(b.name));
       $('rgName').innerHTML = RG.gens.map(g => `<option value="${esc(g.name)}">${esc(terrainName(g))} – ${g.width} × ${g.height}</option>`).join('');
       $('rgTerrain').innerHTML = RG.gens.map(g => `<button type="button" role="radio" data-gen="${esc(g.name)}" title="${esc(g.name)} – ${g.width} × ${g.height}">${esc(terrainName(g))}</button>`).join('');
-      for (const b of $('rgTerrain').querySelectorAll('button')) b.onclick = () => { $('rgName').value = b.dataset.gen; rlmlKnobs(); };
+      for (const b of $('rgTerrain').querySelectorAll('button')) b.onclick = () => { $('rgName').value = b.dataset.gen; rlmlKnobs(); const g = rgGen(); $('rgInfo').textContent = `${terrainName(g)}: ${g.width} × ${g.height} ruutua`; };
       const pick = RG.gens.find(g => g.name === 'STD.ISLANDS_MAP') || RG.gens[0]; if (pick) $('rgName').value = pick.name;
-      rlmlKnobs(); $('rgInfo').textContent = `${RG.gens.length} generaattoria` + (src.id === 'proj' ? ' (projektin peli ja vakiokirjasto)' : '');
+      rlmlKnobs(); { const g = rgGen(); $('rgInfo').textContent = g ? `${terrainName(g)}: ${g.width} × ${g.height} ruutua` : 'Ei generaattoreita'; }
     } catch (e) { RG.gens = null; $('rgInfo').textContent = src.id === 'proj' ? 'Generaattoreita ei saatu palvelimelta: ' + e.message : 'RLML-generointi vaatii, että Kartografi avataan http-osoitteesta (ei tiedostona): ' + e.message; }
   }
   const rgGen = () => (RG.gens || []).find(g => g.name === $('rgName').value);
@@ -501,13 +502,13 @@
     const res = await genSource().generate(name, args, seed, scope ? [scope] : []);
     if (res.error) { status('Generointi ei onnistunut: ' + res.error); $('rgInfo').textContent = res.error; return null; }
     const ms = Math.round(performance.now() - t), st = res.stats || {}, fails = Object.entries(st.fails || {}).map(([l, n]) => `rivi ${l}: ${n}`).join(', ');
-    $('rgInfo').textContent = `${name}: ${st.tried || 1} yritys${st.tried > 1 ? 'tä' : ''}${fails ? ', hylätyt ' + fails : ''}${st.fell_back ? ', ' + st.fell_back : ''} · ${ms} ms`;
     // skoopin valinnat: paikalliset kentät ja alueet
     const cur = $('rgScope').value;
     $('rgScope').innerHTML = '<option value="">–</option>' + (res.locals || []).filter(l => l.kind !== 'value').map(l => `<option value="${esc(l.name)}">${esc(l.name)} (${l.kind === 'field' ? 'kenttä' : 'alue'})</option>`).join('');
     $('rgScope').value = cur;
     const nd = KG.rlmlwasm.toDoc(res, name.replace(/^STD\./, ''));
     nd.gen = { gen: g.name, target: name, args, seed }; nd.style = 'sea'; nd.styleSet = false;
+    $('rgInfo').textContent = `${terrainName({ name })}: ${nd.W} × ${nd.H} ruutua, ${st.tried || 1} yritys${st.tried > 1 ? 'tä' : ''}${fails ? ', hylätyt ' + fails : ''}${st.fell_back ? ', ' + st.fell_back : ''} · ${ms} ms`;
     return nd;
   }
   // nupin, siemenen tai skoopin muutos generoi valitun kartan uudelleen, kun se on samasta generaattorista
@@ -839,7 +840,9 @@
     const files = projFiles().filter(x => x.text.trim());
     const sh = files.filter(x => x.sheet), rest = files.filter(x => !x.sheet);
     $('atlasFiles').textContent = 'Tiedostot: ' + rest.map(x => x.name).join(', ') + (sh.length ? ` sekä ${sh.length} karttalehteä (${sh[0].name} … ${sh[sh.length - 1].name})` : '');
-    $('selInfo').innerHTML = `<b>${(doc.title || doc.name).replace(/</g, '&lt;')}</b> – ${KIND_NAMES[doc.style] || 'merikartta'}, ${doc.W} × ${doc.H} ruutua. <span class="hint">Piirtotapa (merikartta, luola, laiva) on paperityylin <code>maps.theme paper</code> -rivillä; sen voi vaihtaa Lähdekoodissa.</span>`;
+    $('selInfo').innerHTML = `<b>${(doc.title || doc.name).replace(/</g, '&lt;')}</b> – ${KIND_NAMES[doc.style] || 'merikartta'}, ${doc.W} × ${doc.H} ruutua. <span class="hint">Piirtotapa (merikartta, luola, laiva) on paperityylin <code>maps.theme paper</code> -rivillä; sen voi vaihtaa Lähdekoodissa.</span>`
+      + (doc.gen ? `<p class="hint gennote">Generoitu: ${esc(terrainName({ name: doc.gen.gen }))}, siemen ${doc.gen.seed}. Uuden kartan nupit ja siemen generoivat sen uudelleen.</p>` : '');
+    $('sheetDet').open = $('sheetDet').open || !!doc.atlas;
     $('mapId').value = doc.name; $('mapTitle').value = doc.title || ''; $('inW').value = doc.W; $('inH').value = doc.H;
     $('btnDelMap').disabled = f.maps.length < 2; newFormHints();
     const at = doc.atlas; $('atlasOpts').hidden = !at; $('btnAtlas').textContent = at ? 'Muuta lehtijakoa' : 'Jaa karttalehdiksi';

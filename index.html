@@ -53,6 +53,7 @@
     </div>
 
     <div class="panel filepanel" data-for="file">
+      <div class="fcol">
       <section class="fsec" id="projSec" hidden><h4>Projekti</h4>
         <p class="hint" id="projInfo"></p>
         <div id="projMaps" class="projmaps"></div>
@@ -83,30 +84,6 @@
         <p class="hint">Napsauta karttaa valitaksesi sen, kaksoisnapsauta muokataksesi.</p>
         <div id="mapCards" class="mapcards"></div>
       </section>
-      <section class="fsec"><h4>Uusi kartta</h4>
-        <div class="seg kindseg" id="newKind" role="radiogroup"><button data-kind="sea" class="on">Merikartta</button><button data-kind="cave">Luola</button><button data-kind="ship">Laiva</button></div>
-        <div class="row">
-          <label>Leveys <input id="newW" type="number" min="8" max="1000" value="64"></label>
-          <label>Korkeus <input id="newH" type="number" min="8" max="1000" value="44"></label>
-        </div>
-        <div class="row">
-          <label>Sisältö <select id="newFill"><option value="rlml" selected>RLML-generaattori</option><option value="gen">vanha generaattori</option><option value="blank">tyhjä</option></select></label>
-          <label id="seedLbl">Siemen <input id="inSeed" type="number" value="7"></label><button id="btnRnd" title="Arvo siemen">🎲</button>
-        </div>
-        <div id="rgBox" class="rgbox" hidden>
-          <div class="terrainrow"><span class="lbl">Maasto</span><div class="terrainseg" id="rgTerrain" role="radiogroup" aria-label="Maasto"></div></div>
-          <select id="rgName" hidden></select>
-          <div id="rgKnobs" class="knobs"></div>
-          <div class="row"><label title="Generaattorin paikallinen kenttä tai alue kartan päällä">Näytä kartalla <select id="rgScope"><option value="">–</option></select></label></div>
-          <p class="hint" id="rgInfo"></p>
-        </div>
-        <div class="row">
-          <button id="btnAddMap" class="primary" title="Lisää uusi kartta tähän kartastoon">Lisää kartastoon</button>
-          <button id="btnReplaceMap" title="Korvaa valittu kartta uudella (tunnus ja otsikko säilyvät)">Korvaa valittu</button>
-          <button id="btnNewAtlas" title="Aloita uusi kartasto, jossa on vain tämä kartta">Aloita uusi kartasto</button>
-        </div>
-        <p class="hint" id="newHint"></p>
-      </section>
       <section class="fsec"><h4>Valittu kartta</h4>
         <div id="selInfo" class="selinfo"></div>
         <div class="row">
@@ -119,8 +96,7 @@
           <button id="btnResize" title="Rajaa tai laajenna karttaa; laajennus täytetään vedellä tai seinällä">Muuta kokoa</button>
         </div>
         <div class="row"><button id="btnDelMap" title="Poista valittu kartta kartastosta">Poista kartta</button></div>
-      </section>
-      <section class="fsec"><h4>Karttalehdet</h4>
+        <details class="sub" id="sheetDet"><summary>Karttalehdet</summary>
         <p class="hint" id="atlasInfo"></p>
         <div class="row">
           <label>Lehden leveys <input id="sheetW" type="number" min="4" max="1000" value="64"></label>
@@ -131,7 +107,33 @@
           <label>Tallennus <select id="atlasLayout"><option value="single">kaikki lehdet yhteen tiedostoon</option><option value="files">lehti per tiedosto (nimi-A01.rlml.md …)</option></select></label>
           <button id="btnUnatlas" title="Poista lehtijako: atlaksesta tulee tavallinen kartta">Pura lehtijako</button>
         </div>
+        </details>
       </section>
+      </div>
+      <div class="fcol">
+      <section class="fsec newsec"><h4>Uusi kartta</h4>
+        <div class="steprow"><span class="lbl">Laji</span><div class="seg kindseg" id="newKind" role="radiogroup"><button data-kind="sea" class="on">Merikartta</button><button data-kind="cave">Luola</button><button data-kind="ship">Laiva</button></div></div>
+        <div class="steprow"><span class="lbl">Sisältö</span><select id="newFill"><option value="rlml" selected>generaattori (RLML)</option><option value="gen">vanha generaattori</option><option value="blank">tyhjä</option></select></div>
+        <div id="rgBox" class="rgbox" hidden>
+          <div class="steprow"><span class="lbl">Maasto</span><div class="terrainseg" id="rgTerrain" role="radiogroup" aria-label="Maasto"></div></div>
+          <select id="rgName" hidden></select>
+          <div id="rgKnobs" class="knobs"></div>
+        </div>
+        <div class="steprow" id="seedRow"><span class="lbl">Siemen</span><span id="seedLbl"><input id="inSeed" type="number" value="7" aria-label="Siemen"></span><button id="btnRnd" title="Arvo siemen">🎲</button></div>
+        <div class="steprow" id="sizeRow"><span class="lbl">Koko</span><label>Leveys <input id="newW" type="number" min="8" max="1000" value="64"></label><label>Korkeus <input id="newH" type="number" min="8" max="1000" value="44"></label></div>
+        <p class="hint" id="rgInfo"></p>
+        <div class="row actions">
+          <button id="btnAddMap" class="primary" title="Lisää uusi kartta tähän kartastoon">Lisää kartastoon</button>
+          <button id="btnReplaceMap" title="Korvaa valittu kartta uudella (tunnus ja otsikko säilyvät)">Korvaa valittu kartta</button>
+          <button id="btnNewAtlas" title="Aloita uusi kartasto, jossa on vain tämä kartta">Aloita uusi kartasto</button>
+        </div>
+        <p class="hint" id="newHint"></p>
+        <details class="sub" id="scopeDet"><summary>Generaattorin kentät kartalla</summary>
+          <div class="row"><label title="Generaattorin paikallinen kenttä tai alue kartan päällä">Näytä <select id="rgScope"><option value="">–</option></select></label></div>
+          <p class="hint">Näyttää generaattorin paikallisen kentän harmaan sävyinä tai alueen punaisena esikatselussa. Hyödyllinen omaa generaattoria tehdessä.</p>
+        </details>
+      </section>
+      </div>
     </div>
 
     <div class="panel symbolpanel" data-for="symbols" id="tSymbols">
