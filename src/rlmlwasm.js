@@ -15,6 +15,8 @@
   // selain: lataa moduulin ja kirjaston kerran
   function load() {
     if (!ready) ready = (async () => {
+      // file://-osoitteesta moduuli ei lataudu: ei yritetä, jotta konsoliin ei jää virheitä
+      if (location.protocol === 'file:') throw new Error('wasm ei lataudu file://-osoitteesta');
       const at = p => new URL(BASE + p, document.baseURI).href;
       const m = await import(at('pkg/rlml_web.js'));
       await m.default({ module_or_path: at('pkg/rlml_web_bg.wasm') });

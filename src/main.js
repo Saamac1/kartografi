@@ -445,7 +445,10 @@
   let newKind = 'sea';
   document.querySelectorAll('#newKind button').forEach(b => b.onclick = () => { newKind = b.dataset.kind; document.querySelectorAll('#newKind button').forEach(x => x.classList.toggle('on', x === b));
     // merikartan oletus on RLML-generaattori; luolalle vakiokirjastossa ei ole generaattoria, joten se alkaa vanhalla, paitsi projektitilassa
-    $('newFill').value = newKind === 'ship' ? 'blank' : newKind === 'cave' && !proj.data ? 'gen' : 'rlml'; newFormHints(); });
+    $('newFill').value = newKind === 'ship' ? 'blank' : (newKind === 'cave' && !proj.data) || !RLML_OK ? 'gen' : 'rlml'; newFormHints(); });
+  // file://-avauksessa wasm ei lataudu: RLML-generaattori on pois käytöstä, ja merikartta alkaa vanhalla generaattorilla
+  const RLML_OK = location.protocol !== 'file:';
+  if (!RLML_OK) { const o = $('newFill').querySelector('option[value=rlml]'); o.disabled = true; o.textContent += ' – vaatii http-osoitteen'; $('newFill').value = 'gen'; }
   function newFormHints() { const ship = newKind === 'ship'; $('newFill').disabled = ship; if (ship) $('newFill').value = 'blank';
     const rg = $('newFill').value === 'rlml' && !ship; $('rgBox').hidden = !rg; $('sizeRow').hidden = rg; $('scopeDet').hidden = !rg; if (rg) rlmlOpen(); else $('rgInfo').textContent = '';
     const gen = ($('newFill').value === 'gen' || rg) && !ship; $('seedRow').hidden = !gen;

@@ -28,6 +28,29 @@ const tab = async (page, t) => { await page.click(`#mainTabs button[data-tab=${t
 const shot = (page, name) => SHOTS && page.screenshot({ path: path.join(SHOTS, name + '.png') });
 const visible = (page, sel) => page.$eval(sel, el => !!(el.offsetWidth || el.offsetHeight));
 
+// wasm latautuu vain verkko-osoitteesta: pieni palvelin testin ajaksi
+async function serve() {
+  const http = await import('node:http'), fs = await import('node:fs');
+  const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png' };
+  const srv = http.createServer((q, r) => {
+    const p = path.join(ROOT, decodeURIComponent(new globalThis.URL(q.url, 'http://x').pathname));
+    if (!p.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { r.writeHead(404); r.end(); return; }
+    r.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(r);
+  });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  return srv;
+}
+
+// sivun virheet http-osoitteessa; itsenäisessä tilassa projektipalvelimen kysely (/api/project) saa 404:n,
+// mutta muut puuttuvat tiedostot ovat virheitä
+function watch(page) {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('response', r => { if (r.status() >= 400 && !new globalThis.URL(r.url()).pathname.startsWith('/api/')) errors.push(`${r.status()} ${r.url()}`); });
+  page.on('console', m => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  return errors;
+}
+
 test('välilehdet näyttävät oikean paneelin ja piilottavat editorin asetuksissa', async () => {
   const { page, errors, close } = await open(1440, 860);
   // välilehti: [editori, esikatselu]
@@ -148,7 +171,7 @@ test('Ohje-välilehti näyttää ohjeen koko leveydellä', async () => {
 test('välilehdet ovat sovitussa järjestyksessä', async () => {
   const { page, close } = await open(1440, 860);
   const names = await page.$$eval('#mainTabs button', bs => bs.filter(b => b.offsetWidth).map(b => b.textContent));
-  assert.deepEqual(names, ['Tiedosto', 'Kartan luku', 'Kartan muokkaus', 'Alueet', 'Lähdekoodi', 'Nimet', 'Tulostus', 'Ohje']);
+  assert.deepEqual(names, ['Tiedosto', 'Kartan luku', 'Kartan muokkaus', 'Alueet', 'Lähdekoodi', 'Kuvasto', 'Nimet', 'Tulostus', 'Ohje']);
   await close();
 });
 
@@ -520,17 +543,8 @@ test('Nimet: alueen valinta näkyy esikatselussa punaisena ja lomake muuttaa nim
 // RLML-generaattori (vaihe 4): wasm-moduuli latautuu vain http:n yli, joten testi
 // palvelee sovelluksen kansion omalla palvelimellaan
 test('RLML-generaattori: nupit generoivat uudelleen, skooppi ja korkeuskäyrät näkyvät', async () => {
-  const http = await import('node:http'), fs = await import('node:fs');
-  const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png' };
-  const srv = http.createServer((q, r) => {
-    const p = path.join(ROOT, decodeURIComponent(new globalThis.URL(q.url, 'http://x').pathname));
-    if (!p.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { r.writeHead(404); r.end(); return; }
-    r.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(r);
-  });
-  await new Promise(r => srv.listen(0, '127.0.0.1', r));
-  const ctx = await browser.createBrowserContext(), page = await ctx.newPage(), errors = [];
-  page.on('pageerror', e => errors.push(e.message));
-  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  const srv = await serve();
+  const ctx = await browser.createBrowserContext(), page = await ctx.newPage(), errors = watch(page);
   try {
     await page.setViewport({ width: 1400, height: 900 });
     await page.goto(`http://127.0.0.1:${srv.address().port}/index.html`); await wait(1200);
@@ -565,26 +579,9 @@ test('RLML-generaattori: nupit generoivat uudelleen, skooppi ja korkeuskäyrät 
   } finally { await ctx.close(); srv.close(); }
 });
 
-// wasm latautuu vain verkko-osoitteesta: pieni palvelin testin ajaksi
-async function serve() {
-  const http = await import('node:http'), fs = await import('node:fs');
-  const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png' };
-  const srv = http.createServer((q, r) => {
-    const p = path.join(ROOT, decodeURIComponent(new globalThis.URL(q.url, 'http://x').pathname));
-    if (!p.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { r.writeHead(404); r.end(); return; }
-    r.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(r);
-  });
-  await new Promise(r => srv.listen(0, '127.0.0.1', r));
-  return srv;
-}
-
 test('RLML-generaattori: koko valitusta kartasta nuppien rajoissa', async () => {
   const srv = await serve();
-  const ctx = await browser.createBrowserContext(), page = await ctx.newPage(), errors = [];
-  // itsenäisessä tilassa projektipalvelimen kysely (/api/project) saa 404:n; muut puuttuvat tiedostot ovat virheitä
-  page.on('pageerror', e => errors.push(e.message));
-  page.on('response', r => { if (r.status() >= 400 && !new globalThis.URL(r.url()).pathname.startsWith('/api/')) errors.push(`${r.status()} ${r.url()}`); });
-  page.on('console', m => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  const ctx = await browser.createBrowserContext(), page = await ctx.newPage(), errors = watch(page);
   try {
     await page.setViewport({ width: 1400, height: 900 });
     await page.goto(`http://127.0.0.1:${srv.address().port}/index.html`); await wait(1200);

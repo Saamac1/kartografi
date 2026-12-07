@@ -133,8 +133,8 @@
     return { status: r.status, data };
   }
   const server = {
-    // projekti, tai null, kun sivua ei palvele rlml
-    async project() { try { const r = await call('GET', 'api/project'); return r.status === 200 && r.data && Array.isArray(r.data.maps) ? r.data : null; } catch (e) { return null; } },
+    // projekti, tai null, kun sivua ei palvele rlml (file://-osoitteessa ei kysytä)
+    async project() { if (location.protocol === 'file:') return null; try { const r = await call('GET', 'api/project'); return r.status === 200 && r.data && Array.isArray(r.data.maps) ? r.data : null; } catch (e) { return null; } },
     map: name => call('GET', 'api/map?name=' + encodeURIComponent(name)),
     save: (name, text, hash, opts) => call('PUT', 'api/map?name=' + encodeURIComponent(name) + (opts && opts.force ? '&force=1' : '') + (opts && opts.dry ? '&dry=1' : ''), text, { 'If-Match': hash, 'Content-Type': 'text/plain; charset=utf-8' }),
     template: (name, w, h) => call('GET', `api/template?name=${encodeURIComponent(name)}&width=${w}&height=${h}`),
