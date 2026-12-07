@@ -449,7 +449,7 @@
   function newFormHints() { const ship = newKind === 'ship'; $('newFill').disabled = ship; if (ship) $('newFill').value = 'blank';
     const rg = $('newFill').value === 'rlml' && !ship; $('rgBox').hidden = !rg; $('sizeRow').hidden = rg; $('scopeDet').hidden = !rg; if (rg) rlmlOpen(); else $('rgInfo').textContent = '';
     const gen = ($('newFill').value === 'gen' || rg) && !ship; $('seedRow').hidden = !gen;
-    $('btnReplaceMap').textContent = `Korvaa ${doc ? doc.name : 'valittu'}`;
+    $('btnReplaceMap').textContent = `Korvaa ${doc ? doc.name : 'valittu'}`; rgSizeHint();
     if (rg) { $('newHint').textContent = 'Valitse maasto ja paina Lisää kartastoon. Kun kartta on luotu, nupit ja siemen generoivat sen uudelleen. Koko on generaattorin nupeissa Leveys ja Korkeus, jos generaattori antaa säätää sen; muuten koko on generaattorin oma.' + (proj.data ? ' Mukana ovat myös pelin omat generaattorit.' : ''); return; }
     $('newHint').textContent = ship ? 'Laivoille ei ole generaattoria: laiva alkaa tyhjänä merenä.' : gen ? (newKind === 'cave' ? 'Generoitu luola: käytävät, portaat, aarteet ja sali.' : 'Generoitu saaristo nimettyine alueineen.') : 'Tyhjä kartta täytetään ' + (newKind === 'cave' ? 'kalliolla.' : 'vedellä.'); }
   $('newFill').onchange = newFormHints;
@@ -497,8 +497,24 @@
       `<label for="rk_${k.name}" title="${esc(k.name)}">${esc(KNOBS[k.name] || k.name)}</label><input id="rk_${k.name}" data-knob="${esc(k.name)}" data-pct="${k.pct ? 1 : 0}" type="range" min="${k.lo}" max="${k.hi}" step="1" value="${k.value}"><output>${k.value}${k.pct ? ' %' : ''}</output>`).join('');
     for (const el of $('rgKnobs').querySelectorAll('input')) el.oninput = () => { el.nextElementSibling.textContent = el.value + (el.dataset.pct === '1' ? ' %' : ''); el.dataset.moved = '1'; rlmlRegen(); };
     $('rgScope').innerHTML = '<option value="">–</option>';
+    $('rgSizeRow').hidden = !(rgSizeKnob('width') && rgSizeKnob('height')); rgSizeHint();
   }
   $('rgName').onchange = rlmlKnobs;
+  // koko valitusta kartasta: Leveys- ja Korkeus-nupit saavat valitun kartan mitat nuppien rajoissa
+  const rgSizeKnob = k => $('rgKnobs').querySelector(`input[data-knob=${k}]`);
+  function rgSizeHint() { $('btnRgSize').title = doc ? `Leveys ja Korkeus kartan ${doc.name} mitoista (${doc.W} × ${doc.H})` : 'Ei valittua karttaa'; $('btnRgSize').disabled = !doc; }
+  $('btnRgSize').onclick = () => {
+    if (!doc) return;
+    let clamped = false;
+    for (const [k, v] of [['width', doc.W], ['height', doc.H]]) {
+      const el = rgSizeKnob(k); if (!el) continue;
+      const n = Math.min(+el.max, Math.max(+el.min, v)); clamped = clamped || n !== v;
+      el.value = n; el.nextElementSibling.textContent = n; el.dataset.moved = '1';
+    }
+    const w = rgSizeKnob('width').value, h = rgSizeKnob('height').value;
+    status(`Koko ${w} × ${h} kartasta ${doc.name}` + (clamped ? ` (kartta on ${doc.W} × ${doc.H}; generaattorin rajat rajasivat sen)` : ''));
+    rlmlRegen();
+  };
   // nupit, joita on liikutettu; generoidun kartan karttarivin argumentit ovat voimassa, kunnes nuppia liikutetaan
   const rgArgs = all => Object.fromEntries([...$('rgKnobs').querySelectorAll('input')].filter(el => all || el.dataset.moved === '1').map(el => [el.dataset.knob, el.value + (el.dataset.pct === '1' ? '%' : '')]));
   // generoi valitulla generaattorilla, tai `target`-kartan generaattorilla sen karttarivin argumentein; virhe tilariville
@@ -856,7 +872,7 @@
       $('atlasInfo').innerHTML = `Atlas <b>${doc.name}</b>: ${at.cols} × ${at.rows} lehteä (${KG.rlml.sheetId(at, 0, 0)}–${KG.rlml.sheetId(at, at.cols - 1, at.rows - 1)}), lehti ${at.sw} × ${at.sh} ruutua. Tallennettavia lehtiä ${n}; kokonaan ${at.fill || 'täyttöä'} olevat lehdet jätetään pois. Lehdet ovat RLML-karttoja <code>${doc.name}.A01</code> …, ja editori näyttää lehtien rajat.`; }
     else $('atlasInfo').innerHTML = 'Iso kartta voidaan tallentaa karttalehtinä: jokainen lehti on oma RLML-kartta (<code>' + doc.name + '.A01</code>, <code>' + doc.name + '.B10</code> …; kirjain on sarake, numero rivi). Lehden koko kirjoitetaan atlaksen <code>atlas</code>-riville.';
   }
-  function afterDocChange() { ed.undo = []; ed.redo = []; { const n = KG.areas.normalize(doc); if (n) doc.warnings = (doc.warnings || []).concat(`Sisäkkäisiä rajauksia yhdistettiin: ${n}`); } buildLegendPick(); selArea = null; refreshModel(); fillNames(); buildPalette(); buildAreaList(); ed.setDoc(); touched(); if (doc.warnings && doc.warnings.length) status(doc.warnings[0]); }
+  function afterDocChange() { ed.undo = []; ed.redo = []; { const n = KG.areas.normalize(doc); if (n) doc.warnings = (doc.warnings || []).concat(`Sisäkkäisiä rajauksia yhdistettiin: ${n}`); } buildLegendPick(); selArea = null; refreshModel(); fillNames(); buildPalette(); buildAreaList(); ed.setDoc(); touched(); rgSizeHint(); if (doc.warnings && doc.warnings.length) status(doc.warnings[0]); }
   // ---- projektitila (RLML-kartografi.md, vaihe 9): `rlml mapeditor PELI` palvelee sivua
   function projDirty() {
     const on = inProject(), dirty = on && !proj.cur.readonly && (KG.project.patchBlock(proj.cur.text, proj.cur.before, doc) !== proj.cur.text || KG.project.rowsKey(doc.tileRules) !== KG.project.rowsKey(proj.cur.styleBefore));

@@ -266,7 +266,7 @@ button.primary { font-weight: 600; }
 .steprow > .lbl { flex: none; width: 4.6em; font-weight: 600; font-size: 13px; }
 .steprow .terrainseg, .steprow .kindseg { flex: 1; margin: 0; }
 .steprow:has(.terrainseg) { align-items: flex-start; } .steprow:has(.terrainseg) > .lbl { padding-top: 5px; }
-.newsec .knobs { margin-left: calc(4.6em + 10px); }
+.newsec .knobs, .newsec .knobrow { margin-left: calc(4.6em + 10px); }
 .newsec .actions { margin-top: 10px; }
 details.sub { margin: 10px 0 0; border-top: 1px solid var(--line); padding-top: 6px; }
 details.sub summary { cursor: pointer; font-size: 13px; font-weight: 600; }

@@ -484,7 +484,9 @@ biomin omat nupit, esimerkiksi järvet, lumi, laava, kukkulat ja palmut.
 Maailmalla on lisäksi **Lämpö** ja **Kosteus**. Kartan koko on nupeissa
 **Leveys** ja **Korkeus**, kun generaattori antaa sen parametreina
 (`size width x height`); vakiokirjaston maastot ovat oletuksena 64 × 30 ja
-maailma 256 × 120. **Näytä kartalla** näyttää generaattorin
+maailma 256 × 120. **Valitun kartan koko** asettaa Leveyden ja Korkeuden
+valitun kartan mitoiksi nuppien rajoissa, joten korvaava kartta on saman
+kokoinen. Generoitu kartta generoidaan heti uudelleen. **Näytä kartalla** näyttää generaattorin
 paikallisen kentän tai alueen esikatselussa (skooppi), ja tietorivi kertoo
 yritykset, hylkäykset ja ajan. Generoidun maailman voi jakaa karttalehdiksi.
 

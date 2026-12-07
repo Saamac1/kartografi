@@ -564,3 +564,53 @@ test('RLML-generaattori: nupit generoivat uudelleen, skooppi ja korkeuskäyrät 
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); srv.close(); }
 });
+
+// wasm latautuu vain verkko-osoitteesta: pieni palvelin testin ajaksi
+async function serve() {
+  const http = await import('node:http'), fs = await import('node:fs');
+  const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png' };
+  const srv = http.createServer((q, r) => {
+    const p = path.join(ROOT, decodeURIComponent(new globalThis.URL(q.url, 'http://x').pathname));
+    if (!p.startsWith(ROOT) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) { r.writeHead(404); r.end(); return; }
+    r.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream' }); fs.createReadStream(p).pipe(r);
+  });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  return srv;
+}
+
+test('RLML-generaattori: koko valitusta kartasta nuppien rajoissa', async () => {
+  const srv = await serve();
+  const ctx = await browser.createBrowserContext(), page = await ctx.newPage(), errors = [];
+  // itsenäisessä tilassa projektipalvelimen kysely (/api/project) saa 404:n; muut puuttuvat tiedostot ovat virheitä
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('response', r => { if (r.status() >= 400 && !new globalThis.URL(r.url()).pathname.startsWith('/api/')) errors.push(`${r.status()} ${r.url()}`); });
+  page.on('console', m => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  try {
+    await page.setViewport({ width: 1400, height: 900 });
+    await page.goto(`http://127.0.0.1:${srv.address().port}/index.html`); await wait(1200);
+    await tab(page, 'file');
+    await page.select('#newFill', 'rlml');
+    await page.waitForFunction(() => document.querySelectorAll('#rgName option').length > 0, { timeout: 20000 });
+    await page.select('#rgName', 'STD.WOODLAND_MAP'); await wait(100);
+    assert.ok(await visible(page, '#btnRgSize'), 'nappi näkyy, kun generaattorilla on leveys ja korkeus');
+    const size = () => page.evaluate(() => [KG_APP.doc.W, KG_APP.doc.H]);
+    // valittu kartta 90 × 40, jota korvataan: nupit saavat sen mitat ja korvaava kartta on samankokoinen
+    await page.evaluate(() => { KG_APP.doc.W = 90; KG_APP.doc.H = 40; });
+    await page.click('#btnRgSize'); await wait(100);
+    const knob = k => page.$eval(`#rgKnobs input[data-knob=${k}]`, el => +el.value);
+    assert.deepEqual([await knob('width'), await knob('height')], [90, 40]);
+    await page.click('#btnReplaceMap'); await wait(600);
+    assert.deepEqual(await size(), [90, 40]);
+    // generoidun kartan koko seuraa nappia heti; liian iso kartta rajataan nupin ylärajaan
+    await page.evaluate(() => { KG_APP.doc.W = 400; KG_APP.doc.H = 20; });
+    await page.click('#btnRgSize'); await wait(900);
+    assert.deepEqual(await size(), [256, 20]);
+    assert.match(await page.$eval('#status', e => e.textContent), /rajasivat/);
+    await shot(page, 'rlml-koko-valitusta');
+    // maailmankin koko on nupeissa
+    await page.evaluate(() => { const s = document.getElementById('rgName'); s.value = 'STD.WORLD'; s.dispatchEvent(new Event('change')); });
+    await wait(100);
+    assert.ok(await visible(page, '#btnRgSize'), 'maailmallakin on koko');
+    assert.deepEqual(errors, []);
+  } finally { await ctx.close(); srv.close(); }
+});
