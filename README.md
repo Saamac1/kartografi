@@ -477,7 +477,11 @@ Luolan oletus on vanha generaattori, koska vakiokirjastossa ei ole luolageneraat
 Projektitilassa napeissa ovat ensin pelin omat generaattorit.
 
 Generaattorin parametrit ovat nuppeja, ja nupin tai siemenen muutos generoi
-valitun kartan uudelleen. **Näytä kartalla** näyttää generaattorin
+valitun kartan uudelleen. Vakiokirjaston nuppien nimet näkyvät suomeksi
+(englanninkielinen nimi on vihjeenä). Jokaisella maastolla on **Korkeuserot**
+(tasainen–jyrkkä) ja **Kumpareiden koko** (saaristolla **Saaret**) sekä
+biomin omat nupit, esimerkiksi järvet, lumi, laava, kukkulat ja palmut.
+Maailmalla on lisäksi **Lämpö** ja **Kosteus**. **Näytä kartalla** näyttää generaattorin
 paikallisen kentän tai alueen esikatselussa (skooppi), ja tietorivi kertoo
 yritykset, hylkäykset ja ajan. Generoidun maailman voi jakaa karttalehdiksi.
 

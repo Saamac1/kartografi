@@ -25,7 +25,22 @@ test('vakiokirjaston generaattorit nuppeineen', async () => {
   assert.deepStrictEqual([world.width, world.height], [256, 120]);
   const ash = gens.find(g => g.name === 'STD.ASHLANDS_MAP');
   assert.deepStrictEqual(ash.params.map(W.knob).filter(Boolean),
-    [{ name: 'ash', pct: true, lo: 0, hi: 100, value: 50 }, { name: 'cracks', pct: false, lo: 0, hi: 3, value: 1 }]);
+    [{ name: 'ash', pct: true, lo: 0, hi: 100, value: 50 }, { name: 'cracks', pct: false, lo: 0, hi: 3, value: 1 },
+      { name: 'lava', pct: true, lo: 0, hi: 100, value: 50 }, { name: 'relief', pct: true, lo: 0, hi: 100, value: 50 },
+      { name: 'scale', pct: false, lo: 4, hi: 40, value: 16 }]);
+  // jokaisella yhden maaston kartalla on korkeuserot, maailmalla lisäksi lämpö ja kosteus
+  for (const g of gens.filter(g => /^STD\.[A-Z]+_MAP$/.test(g.name))) assert.ok(g.params.some(p => p.name === 'relief'), g.name);
+  for (const k of ['relief', 'warmth', 'wetness', 'islands']) assert.ok(world.params.some(p => p.name === k), k);
+});
+
+test('korkeuserot: tasainen lehtimetsä on ilman kukkuloita', async () => {
+  await wasm();
+  // kukkulan korkeus on 2; lehtimetsässä muilla ruuduilla ei ole korkeutta
+  const hills = relief => W.generate('STD.WOODLAND_MAP', { relief }, 7, []).heights.filter(h => h >= 2).length;
+  const flat = W.generate('STD.WOODLAND_MAP', { relief: '0%' }, 7, []);
+  assert.ok(!flat.error, flat.error);
+  assert.ok(hills('100%') > hills('50%'), `${hills('100%')} ${hills('50%')}`);
+  assert.strictEqual(hills('0%'), 0);
 });
 
 test('generoitu kartta on Kartografin kartta: lajit, korkeudet ja skooppi', async () => {

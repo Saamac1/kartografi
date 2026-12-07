@@ -484,11 +484,17 @@
     ['STD.MOUNTAINS_MAP', 'Vuoristo'], ['STD.DESERT_MAP', 'Aavikko'], ['STD.SAVANNA_MAP', 'Savanni'], ['STD.JUNGLE_MAP', 'Sademetsä'], ['STD.ASHLANDS_MAP', 'Tuhkamaa'], ['STD.WORLD', 'Maailma']];
   const terrainRank = g => { const i = TERRAINS.findIndex(t => t[0] === g.name); return i >= 0 ? i + 1 : g.name.startsWith('STD.') ? 100 : 0; };
   const terrainName = g => (TERRAINS.find(t => t[0] === g.name) || [])[1] || g.name.replace(/^STD\./, '');
+  // nuppien nimet suomeksi; tuntematon nimi näkyy sellaisenaan
+  const KNOBS = { land: 'Maata', pole: 'Napa', islands: 'Saaret', relief: 'Korkeuserot', scale: 'Kumpareiden koko', warmth: 'Lämpö', wetness: 'Kosteus',
+    trees: 'Puut', reeds: 'Kaisla', water: 'Vesi', forest: 'Metsä', stones: 'Kivet', lakes: 'Järvet', snow: 'Lumi', ash: 'Tuhka', cracks: 'Laavavirrat',
+    lava: 'Laava', palms: 'Palmut', woods: 'Lehtimetsä', hills: 'Kukkulat', dunes: 'Dyynit', oases: 'Keitaat', rocks: 'Kivikot', flowers: 'Kukat',
+    shrubs: 'Pensaat', glacier: 'Jäätikkö', ponds: 'Lammet', peaks: 'Huiput', passes: 'Solat', meadows: 'Niityt', ruins: 'Rauniot',
+    undergrowth: 'Aluskasvillisuus', waterholes: 'Vesikuopat', grass: 'Ruoho' };
   function rlmlKnobs() {
     const g = rgGen(); if (!g) return;
     for (const b of $('rgTerrain').querySelectorAll('button')) { const on = b.dataset.gen === g.name; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }
     $('rgKnobs').innerHTML = g.params.map(KG.rlmlwasm.knob).filter(Boolean).map(k =>
-      `<label for="rk_${k.name}">${esc(k.name)}</label><input id="rk_${k.name}" data-knob="${esc(k.name)}" data-pct="${k.pct ? 1 : 0}" type="range" min="${k.lo}" max="${k.hi}" step="1" value="${k.value}"><output>${k.value}${k.pct ? ' %' : ''}</output>`).join('');
+      `<label for="rk_${k.name}" title="${esc(k.name)}">${esc(KNOBS[k.name] || k.name)}</label><input id="rk_${k.name}" data-knob="${esc(k.name)}" data-pct="${k.pct ? 1 : 0}" type="range" min="${k.lo}" max="${k.hi}" step="1" value="${k.value}"><output>${k.value}${k.pct ? ' %' : ''}</output>`).join('');
     for (const el of $('rgKnobs').querySelectorAll('input')) el.oninput = () => { el.nextElementSibling.textContent = el.value + (el.dataset.pct === '1' ? ' %' : ''); el.dataset.moved = '1'; rlmlRegen(); };
     $('rgScope').innerHTML = '<option value="">–</option>';
   }

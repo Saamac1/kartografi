@@ -538,7 +538,8 @@ test('RLML-generaattori: nupit generoivat uudelleen, skooppi ja korkeuskäyrät 
     await page.select('#newFill', 'rlml');
     await page.waitForFunction(() => document.querySelectorAll('#rgName option').length > 0, { timeout: 20000 });
     await page.select('#rgName', 'STD.ISLANDS_MAP'); await wait(100);
-    assert.deepEqual(await page.$$eval('#rgKnobs input', is => is.map(i => i.dataset.knob)), ['land']);
+    assert.deepEqual(await page.$$eval('#rgKnobs input', is => is.map(i => i.dataset.knob)), ['land', 'islands', 'palms', 'woods', 'hills', 'relief']);
+    assert.equal(await page.$eval('label[for=rk_relief]', l => l.textContent), 'Korkeuserot');
     await page.click('#btnReplaceMap'); await wait(500);
     const grid = () => page.evaluate(() => KG_APP.doc.grid.join('\n'));
     assert.deepEqual(await page.evaluate(() => [KG_APP.doc.W, KG_APP.doc.H]), [64, 30]);
