@@ -490,12 +490,19 @@ kokoinen. Generoitu kartta generoidaan heti uudelleen. **Näytä kartalla** näy
 paikallisen kentän tai alueen esikatselussa (skooppi), ja tietorivi kertoo
 yritykset, hylkäykset ja ajan. Generoidun maailman voi jakaa karttalehdiksi.
 
-Moduuli on hakemistossa `vendor/rlml/`. Se päivitetään RLML:n reposta:
+Moduuli on hakemistossa `vendor/rlml/`. Se päivitetään RLML:n reposta yhdellä komennolla:
 
 ```
-node tools/build-rlml.js ../rlml    # wasm (wasm-bindgen --target web) ja lib/
-node tools/build-sw.js
+npm run rlml                # oletus ../rlml; toinen polku: npm run rlml -- POLKU
 ```
+
+Komento kääntää wasmin (`tools/build-rlml.js`, wasm-bindgen `--target web`) ja kopioi
+kirjaston, päivittää välimuistin tiedostolistan (`tools/build-sw.js`) ja ajaa yksikkötestit.
+`vendor/rlml/VERSION` kertoo RLML-commitin. Jos RLML:ssä on commitoimattomia muutoksia,
+versiossa on merkintä `-dirty`: commitoi RLML ensin, jotta versio on toistettavissa.
+
+**CI.** GitHub Actions (`.github/workflows/test.yml`) ajaa jokaisesta pushista ja pull
+requestista `npm test` ja `npm run test:ui`. Wasm on valmiina repossa, joten Rustia ei tarvita.
 
 Projektitilassa (`rlml mapeditor`) generaattorit tulevat pelistä ja vakiokirjastosta, ja ne ajaa
 RLML-palvelin (`/api/generators`, `/api/gen`). Projektin generoitu kartta avautuu karttalistasta

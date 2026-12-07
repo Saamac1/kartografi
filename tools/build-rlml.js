@@ -24,6 +24,7 @@ const lib = {};
   }
 })(path.join(repo, 'lib'));
 fs.writeFileSync(path.join(out, 'lib.json'), JSON.stringify(lib));
-const rev = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo }).toString().trim();
+const dirty = execFileSync('git', ['status', '--porcelain'], { cwd: repo }).toString().trim() ? '-dirty' : '';
+const rev = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo }).toString().trim() + dirty;
 fs.writeFileSync(path.join(out, 'VERSION'), `rlml ${rev}\n`);
 console.log('vendor/rlml:', rev, Object.keys(lib).length, 'kirjaston tiedostoa');

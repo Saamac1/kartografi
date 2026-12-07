@@ -1,0 +1,19 @@
+# Testit jokaisesta pushista ja pull requestista: yksikkötestit ja selaintestit
+# (Puppeteer, headless Chrome). RLML:n wasm on valmiina hakemistossa vendor/rlml/,
+# joten Rustia ei tarvita.
+name: Test
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:ui

@@ -12,7 +12,8 @@ const SHOTS = process.env.UI_SHOTS;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let browser;
 
-before(async () => { browser = await puppeteer.launch({ headless: 'shell' }); });
+// CI:n Ubuntu ei salli Chromen hiekkalaatikkoa ilman rootia
+before(async () => { browser = await puppeteer.launch({ headless: 'shell', args: process.env.CI ? ['--no-sandbox'] : [] }); });
 after(async () => { await browser?.close(); });
 
 // jokainen testi omassa kontekstissaan, jotta selaimen muisti (localStorage) on tyhjä
