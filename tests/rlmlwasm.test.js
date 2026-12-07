@@ -27,10 +27,14 @@ test('vakiokirjaston generaattorit nuppeineen', async () => {
   assert.deepStrictEqual(ash.params.map(W.knob).filter(Boolean),
     [{ name: 'ash', pct: true, lo: 0, hi: 100, value: 50 }, { name: 'cracks', pct: false, lo: 0, hi: 3, value: 1 },
       { name: 'lava', pct: true, lo: 0, hi: 100, value: 50 }, { name: 'relief', pct: true, lo: 0, hi: 100, value: 50 },
-      { name: 'scale', pct: false, lo: 4, hi: 40, value: 16 }]);
+      { name: 'scale', pct: false, lo: 4, hi: 40, value: 16 }, { name: 'width', pct: false, lo: 16, hi: 256, value: 64 },
+      { name: 'height', pct: false, lo: 10, hi: 120, value: 30 }]);
   // jokaisella yhden maaston kartalla on korkeuserot, maailmalla lisäksi lämpö ja kosteus
   for (const g of gens.filter(g => /^STD\.[A-Z]+_MAP$/.test(g.name))) assert.ok(g.params.some(p => p.name === 'relief'), g.name);
   for (const k of ['relief', 'warmth', 'wetness', 'islands']) assert.ok(world.params.some(p => p.name === k), k);
+  // koko on nuppi: kartta on pyydetyn kokoinen
+  const small = W.toDoc(W.generate('STD.DESERT_MAP', { width: '40', height: '12' }, 5, []), 'PIENI');
+  assert.deepStrictEqual([small.W, small.H], [40, 12]);
 });
 
 test('korkeuserot: tasainen lehtimetsä on ilman kukkuloita', async () => {
@@ -45,7 +49,7 @@ test('korkeuserot: tasainen lehtimetsä on ilman kukkuloita', async () => {
 
 test('generoitu kartta on Kartografin kartta: lajit, korkeudet ja skooppi', async () => {
   await wasm();
-  const res = W.generate('STD.MARSH_MAP', { trees: '60%' }, 3, ['height']);
+  const res = W.generate('STD.MARSH_MAP', { trees: '60%' }, 3, ['ground']);
   assert.ok(!res.error, res.error);
   const doc = W.toDoc(res, 'SUO');
   assert.strictEqual(doc.name, 'SUO');
@@ -53,7 +57,7 @@ test('generoitu kartta on Kartografin kartta: lajit, korkeudet ja skooppi', asyn
   assert.strictEqual(doc.heights.length, 64 * 30);
   const kinds = new Set(Object.values(rlml.typeMap(doc)));
   for (const k of ['marsh', 'grass', 'water', 'deciduous']) assert.ok(kinds.has(k), `${k}: ${[...kinds]}`);
-  assert.strictEqual(doc.scope.name, 'height');
+  assert.strictEqual(doc.scope.name, 'ground');
   assert.strictEqual(doc.scope.kind, 'field');
   assert.strictEqual(doc.scope.values.length, 64 * 30);
   assert.ok(doc.genLocals.some(l => l.name === 'wet' && l.kind === 'field'));

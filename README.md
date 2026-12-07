@@ -481,7 +481,10 @@ valitun kartan uudelleen. Vakiokirjaston nuppien nimet näkyvät suomeksi
 (englanninkielinen nimi on vihjeenä). Jokaisella maastolla on **Korkeuserot**
 (tasainen–jyrkkä) ja **Kumpareiden koko** (saaristolla **Saaret**) sekä
 biomin omat nupit, esimerkiksi järvet, lumi, laava, kukkulat ja palmut.
-Maailmalla on lisäksi **Lämpö** ja **Kosteus**. **Näytä kartalla** näyttää generaattorin
+Maailmalla on lisäksi **Lämpö** ja **Kosteus**. Kartan koko on nupeissa
+**Leveys** ja **Korkeus**, kun generaattori antaa sen parametreina
+(`size width x height`); vakiokirjaston maastot ovat oletuksena 64 × 30 ja
+maailma 256 × 120. **Näytä kartalla** näyttää generaattorin
 paikallisen kentän tai alueen esikatselussa (skooppi), ja tietorivi kertoo
 yritykset, hylkäykset ja ajan. Generoidun maailman voi jakaa karttalehdiksi.
 

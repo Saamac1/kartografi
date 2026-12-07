@@ -450,7 +450,7 @@
     const rg = $('newFill').value === 'rlml' && !ship; $('rgBox').hidden = !rg; $('sizeRow').hidden = rg; $('scopeDet').hidden = !rg; if (rg) rlmlOpen(); else $('rgInfo').textContent = '';
     const gen = ($('newFill').value === 'gen' || rg) && !ship; $('seedRow').hidden = !gen;
     $('btnReplaceMap').textContent = `Korvaa ${doc ? doc.name : 'valittu'}`;
-    if (rg) { $('newHint').textContent = 'Valitse maasto ja paina Lisää kartastoon. Kun kartta on luotu, nupit ja siemen generoivat sen uudelleen. Koko tulee generaattorista.' + (proj.data ? ' Mukana ovat myös pelin omat generaattorit.' : ''); return; }
+    if (rg) { $('newHint').textContent = 'Valitse maasto ja paina Lisää kartastoon. Kun kartta on luotu, nupit ja siemen generoivat sen uudelleen. Koko on generaattorin nupeissa Leveys ja Korkeus, jos generaattori antaa säätää sen; muuten koko on generaattorin oma.' + (proj.data ? ' Mukana ovat myös pelin omat generaattorit.' : ''); return; }
     $('newHint').textContent = ship ? 'Laivoille ei ole generaattoria: laiva alkaa tyhjänä merenä.' : gen ? (newKind === 'cave' ? 'Generoitu luola: käytävät, portaat, aarteet ja sali.' : 'Generoitu saaristo nimettyine alueineen.') : 'Tyhjä kartta täytetään ' + (newKind === 'cave' ? 'kalliolla.' : 'vedellä.'); }
   $('newFill').onchange = newFormHints;
   // ---- RLML-generaattori (vaihe 4): generaattorit, nupit, skooppi ja uudelleengenerointi.
@@ -489,7 +489,7 @@
     trees: 'Puut', reeds: 'Kaisla', water: 'Vesi', forest: 'Metsä', stones: 'Kivet', lakes: 'Järvet', snow: 'Lumi', ash: 'Tuhka', cracks: 'Laavavirrat',
     lava: 'Laava', palms: 'Palmut', woods: 'Lehtimetsä', hills: 'Kukkulat', dunes: 'Dyynit', oases: 'Keitaat', rocks: 'Kivikot', flowers: 'Kukat',
     shrubs: 'Pensaat', glacier: 'Jäätikkö', ponds: 'Lammet', peaks: 'Huiput', passes: 'Solat', meadows: 'Niityt', ruins: 'Rauniot',
-    undergrowth: 'Aluskasvillisuus', waterholes: 'Vesikuopat', grass: 'Ruoho' };
+    undergrowth: 'Aluskasvillisuus', waterholes: 'Vesikuopat', grass: 'Ruoho', width: 'Leveys', height: 'Korkeus' };
   function rlmlKnobs() {
     const g = rgGen(); if (!g) return;
     for (const b of $('rgTerrain').querySelectorAll('button')) { const on = b.dataset.gen === g.name; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); }

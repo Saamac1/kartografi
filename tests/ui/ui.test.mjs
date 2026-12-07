@@ -538,7 +538,7 @@ test('RLML-generaattori: nupit generoivat uudelleen, skooppi ja korkeuskäyrät 
     await page.select('#newFill', 'rlml');
     await page.waitForFunction(() => document.querySelectorAll('#rgName option').length > 0, { timeout: 20000 });
     await page.select('#rgName', 'STD.ISLANDS_MAP'); await wait(100);
-    assert.deepEqual(await page.$$eval('#rgKnobs input', is => is.map(i => i.dataset.knob)), ['land', 'islands', 'palms', 'woods', 'hills', 'relief']);
+    assert.deepEqual(await page.$$eval('#rgKnobs input', is => is.map(i => i.dataset.knob)), ['land', 'islands', 'palms', 'woods', 'hills', 'relief', 'width', 'height']);
     assert.equal(await page.$eval('label[for=rk_relief]', l => l.textContent), 'Korkeuserot');
     await page.click('#btnReplaceMap'); await wait(500);
     const grid = () => page.evaluate(() => KG_APP.doc.grid.join('\n'));
@@ -557,7 +557,7 @@ test('RLML-generaattori: nupit generoivat uudelleen, skooppi ja korkeuskäyrät 
     assert.equal(await page.evaluate(() => localStorage.getItem('kg.contours')), '1');
     // skooppi: paikallinen kenttä kartan päällä
     await tab(page, 'file');
-    await page.select('#rgScope', 'height'); await wait(900);
+    await page.select('#rgScope', 'ground'); await wait(900);
     await tab(page, 'print'); await wait(1200);
     assert.ok((await page.$$eval('#pv g.scope rect', e => e.length)) > 0, 'skooppi piirtyy');
     await shot(page, 'rlml-generaattori');
